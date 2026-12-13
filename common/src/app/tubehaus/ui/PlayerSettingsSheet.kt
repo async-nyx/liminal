@@ -283,7 +283,8 @@ private fun SheetGroup(app: AppState, content: @Composable () -> Unit) {
 @Composable
 private fun SheetLine(onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.(Boolean) -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
+    // a touch screen: no focused look (a tapped row stayed solid)
+    val focused = src.collectIsFocusedAsState().value && !LocalPlatform.current.touch
     val cs = MaterialTheme.colorScheme
     val seg = LocalSegmented.current
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (focused) cs.surface else androidx.compose.material3.LocalContentColor.current) {

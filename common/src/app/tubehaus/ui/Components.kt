@@ -101,7 +101,8 @@ fun Modifier.tvClickable(shape: Shape = Round(12.dp), onLongClick: (() -> Unit)?
         val touch = remember { MutableInteractionSource() }
         val pressed by touch.collectIsPressedAsState()
         // a remote's arrows or a keyboard's Tab on the phone/tablet/computer layout: the card or button they reach is ringed (#358)
-        val focused by touch.collectIsFocusedAsState()
+        // Liminal 3.4: never on a touch screen (iPhone): a tapped button kept the focus and wore a dark ring
+        val focused = touch.collectIsFocusedAsState().value && !LocalPlatform.current.touch
         val ring = MaterialTheme.colorScheme.primary
         // let go: a button springs back (the web's buttons), a card settles
         val sink by animateFloatAsState(if (pressed) sink else 1f,
