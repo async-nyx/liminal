@@ -282,10 +282,11 @@ internal fun railExtra(key: String): Tab? = when (key) {
  */
 @Composable
 internal fun tabs(app: AppState, phone: Boolean): List<Tab> {
-    // Liminal 3.4: a phone's bar is Home, Playlist, Music, Library (no Shorts, no Subscriptions)
+    // Liminal 3.4: a phone's bar is Home, Playlist, Subscriptions (in the middle), Music, Library (no Shorts)
     if (phone && !app.platform.tv) return listOf(
         Tab(Screen.Home, tr("Home"), Sym.Home.fill, Sym.Home.outline),
         Tab(Screen.Lineup, tr("Playlist"), Sym.PlaylistPlay.fill, Sym.PlaylistPlay.outline),
+        Tab(Screen.Subs, tr("Subscriptions"), Sym.Subscriptions.fill, Sym.Subscriptions.outline),
         Tab(Screen.Music, tr("Music"), Sym.Music.fill, Sym.Music.outline),
         Tab(Screen.Library, tr("Library"), Sym.VideoLibrary.fill, Sym.VideoLibrary.outline),
     )
@@ -686,11 +687,11 @@ private fun PhoneBar(app: AppState, root: Screen?) {
         Box(
             if (m3) Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 4.dp)
             // one flat fill and a hairline edge, a faint shadow under it: no blur (it costs every frame on a phone)
-            else Modifier.fillMaxWidth().height(58.dp)
+            else Modifier.fillMaxWidth().height(48.dp)
                 .shadow(10.dp, Round(50), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
                 .clip(Round(50)).background(capsule)
                 .border(0.5.dp, c.outlineVariant.copy(alpha = 0.7f), Round(50))
-                .padding(5.dp),
+                .padding(4.dp),
         ) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again
             androidx.compose.animation.AnimatedContent(
@@ -754,7 +755,7 @@ private fun androidx.compose.foundation.layout.RowScope.FlatTab(t: Tab, sel: Boo
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         // icons only; the name is still read out by VoiceOver
-        Icon(if (sel) t.on else t.off, t.label, Modifier.size(25.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
+        Icon(if (sel) t.on else t.off, t.label, Modifier.size(23.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
     }
 }
 
