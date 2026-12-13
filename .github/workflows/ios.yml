@@ -1,6 +1,6 @@
 name: Liminal iOS (unsigned IPA)
 
-# Liminal Phase 3.1: prepared, NOT pushed. Runs only by hand (Actions → Run workflow), never on a
+# Liminal. Runs only by hand (Actions → Run workflow), never on a
 # commit, so each IPA is a deliberate build of a group of changes. The IPA is UNSIGNED: Sideloadly or
 # SideStore signs it on your side with your own Apple ID; no certificate, key or Apple ID is ever in
 # this repository or in its secrets.
@@ -68,9 +68,17 @@ jobs:
         run: |
           ./gradlew :ios:linkReleaseFrameworkIosArm64 --stacktrace
           mkdir -p ios/build/kit && cp -R ios/build/bin/iosArm64/releaseFramework/LiminalKit.framework ios/build/kit/
+      - name: XcodeGen 2.49.1 (pinned by SHA-256)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          chmod +x "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Xcode project
         run: |
-          brew install xcodegen
+          xcodegen --version
           cd ios/app && xcodegen generate
       - name: Build the app (unsigned)
         run: >-
@@ -80,20 +88,43 @@ jobs:
         run: |
           set -euo pipefail
           app=build/xcode/Build/Products/Release-iphoneos/Liminal.app
+          ext="$app/PlugIns/LiminalShare.appex"
+          pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$2"; }
           test -x "$app/Liminal"
+          # identity: name, bundle ids, URL scheme, icon
+          test "$(pb CFBundleDisplayName "$app/Info.plist")" = "Liminal"
+          test "$(pb CFBundleIdentifier "$app/Info.plist")" = "app.liminal.ios"
+          test "$(pb CFBundleURLTypes:0:CFBundleURLSchemes:0 "$app/Info.plist")" = "liminal"
+          test "$(pb CFBundleIdentifier "$ext/Info.plist")" = "app.liminal.ios.share"
+          ls "$app"/AppIcon*.png >/dev/null && test -f "$app/Assets.car"
+          # the only extension is the share extension (no widget, no other appex)
+          test "$(ls "$app/PlugIns")" = "LiminalShare.appex"
           # what must be in it
-          for f in engine.js patch.js PrivacyInfo.xcprivacy THIRD-PARTY-NOTICES.txt; do test -f "$app/$f" || { echo "missing $f"; exit 1; }; done
-          shasum -a 256 "$app/engine.js" "$app/patch.js"
+          for f in engine.js patch.js PrivacyInfo.xcprivacy THIRD-PARTY-NOTICES.txt sabr-page.js; do test -f "$app/$f" || { echo "missing $f"; exit 1; }; done
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          test "$(pb NSPrivacyTracking "$app/PrivacyInfo.xcprivacy")" = "false"
+          grep -q "GNU GENERAL PUBLIC LICENSE" "$app/THIRD-PARTY-NOTICES.txt"
+          grep -q "Pretendard" "$app/THIRD-PARTY-NOTICES.txt"
+          # the scripts in the IPA are byte-for-byte the audited ones (common/core ScriptPins)
+          echo "f0e1b3a0777da8b8758d9d4861bee54240cd99c65b3aa47e7457c283e81a68ca  $app/engine.js" | shasum -a 256 -c
+          echo "a98e480b9108a9d673e2de0c20a61f45b30c3f7a4c67fc11abc28da3140b4292  $app/patch.js" | shasum -a 256 -c
+          # entitlements: an unsigned build has none, and no .entitlements / provisioning file ships
+          if find "$app" -name '*.entitlements' -o -name '*.mobileprovision' -o -name '*.p12' | grep -q .; then echo "signing material in the app"; exit 1; fi
+          codesign -d --entitlements - "$app" 2>&1 | tee entitlements.txt || true
           # what must never be in it: the desktop playground, its mock data, test code
-          if find "$app" -iname '*playground*' -o -iname '*mock*' | grep -q .; then echo "playground or mock data in the app"; exit 1; fi
-          if strings "$app/Liminal" | grep -E 'app/liminal/playground|liminal-playground|Offline \(playground\)'; then echo "playground code in the binary"; exit 1; fi
+          if find "$app" -iname '*playground*' -o -iname '*mock*' -o -iname '*fixture*' | grep -q .; then echo "playground or mock data in the app"; exit 1; fi
+          if strings "$app/Liminal" | grep -E 'app/liminal/playground|app\.liminal\.playground|liminal0001'; then echo "playground code or mock data in the binary"; exit 1; fi
           # Info.plist rules (F-04, F-06)
-          /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity" "$app/Info.plist"
-          if /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity:NSAllowsArbitraryLoads" "$app/Info.plist" 2>/dev/null; then echo "NSAllowsArbitraryLoads is back"; exit 1; fi
-          test "$(/usr/libexec/PlistBuddy -c 'Print :UIFileSharingEnabled' "$app/Info.plist")" = "false"
-          # no upstream update or code URL in the binary or its resources
-          if grep -rIl 'raw.githubusercontent.com/biolend83\|api.github.com/repos/biolend83' "$app"; then echo "upstream endpoint found"; exit 1; fi
-          if strings "$app/Liminal" | grep -E 'raw\.githubusercontent\.com/biolend83|api\.github\.com/repos/biolend83'; then echo "upstream endpoint in the binary"; exit 1; fi
+          pb NSAppTransportSecurity "$app/Info.plist"
+          if pb NSAppTransportSecurity:NSAllowsArbitraryLoads "$app/Info.plist" 2>/dev/null; then echo "NSAllowsArbitraryLoads is back"; exit 1; fi
+          test "$(pb UIFileSharingEnabled "$app/Info.plist")" = "false"
+          test "$(pb LSSupportsOpeningDocumentsInPlace "$app/Info.plist")" = "false"
+          # no remote code: no upstream update or code URL in the binary or its resources
+          if grep -rIl 'raw.githubusercontent.com\|api.github.com/repos' "$app"; then echo "update or code URL found"; exit 1; fi
+          if strings "$app/Liminal" | grep -E 'raw\.githubusercontent\.com|api\.github\.com/repos|ko-fi\.com|discord\.gg'; then echo "remote endpoint in the binary"; exit 1; fi
+          # inventory for the artifact report
+          (cd "$app" && find . -type f | sort | xargs shasum -a 256) > bundle-files.sha256
+          cp "$app/Info.plist" app-Info.plist; plutil -convert xml1 app-Info.plist
       - name: Required-reason API symbols (for PrivacyInfo.xcprivacy)
         run: |
           app=build/xcode/Build/Products/Release-iphoneos/Liminal.app
@@ -105,7 +136,7 @@ jobs:
           mkdir -p out/Payload && cp -R "$app" out/Payload/
           cd out && zip -qrX Liminal.ipa Payload && unzip -l Liminal.ipa | tail -3
           shasum -a 256 Liminal.ipa | tee Liminal.ipa.sha256
-          cp ../required-reason-symbols.txt . || true
+          cp ../required-reason-symbols.txt ../entitlements.txt ../bundle-files.sha256 ../app-Info.plist . || true
           du -h Liminal.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -114,6 +145,9 @@ jobs:
             out/Liminal.ipa
             out/Liminal.ipa.sha256
             out/required-reason-symbols.txt
+            out/entitlements.txt
+            out/bundle-files.sha256
+            out/app-Info.plist
           if-no-files-found: error
           retention-days: 14
 
@@ -139,9 +173,16 @@ jobs:
         run: |
           ./gradlew :ios:linkDebugFrameworkIosSimulatorArm64 --stacktrace
           mkdir -p ios/build/kit && cp -R ios/build/bin/iosSimulatorArm64/debugFramework/LiminalKit.framework ios/build/kit/
+      - name: XcodeGen 2.49.1 (pinned by SHA-256)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          chmod +x "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Build for the simulator
         run: |
-          brew install xcodegen
           (cd ios/app && xcodegen generate)
           xcodebuild -project ios/app/Liminal.xcodeproj -scheme Liminal -sdk iphonesimulator -configuration Debug \
             -derivedDataPath build/xcode ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build

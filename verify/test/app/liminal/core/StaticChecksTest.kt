@@ -36,7 +36,7 @@ class StaticChecksTest {
         val text = setOf("kt", "kts", "swift", "js", "mjs", "json", "yml", "yaml", "md", "txt", "plist", "properties", "py", "toml", "xcprivacy", "html")
         val banned = listOf(
             Regex("""\b192\.168\.\d{1,3}\.\d{1,3}\b"""), Regex("""\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"""),
-            Regex("""(?i)\b[A-Z]:\\Users\\"""), Regex("""(?i)\b[A-Z]:[\\/]Advanced_Learning_Code"""),
+            Regex("""(?i)\b[A-Z]:[\\/](Users|Documents and Settings)[\\/][A-Za-z0-9._-]{2,}"""), Regex("""(?i)/(home|Users)/[a-z0-9._-]+/(Desktop|Documents|Downloads)/"""),
             Regex("""-----BEGIN [A-Z ]*PRIVATE KEY-----"""),
         )
         root.walkTopDown().onEnter { it.name !in skip }.filter { it.isFile && it.extension in text }.forEach { f ->
