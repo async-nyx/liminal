@@ -46,7 +46,7 @@ private val LocalDialogRole = compositionLocalOf<DialogRole?> { null }
 
 /** the Liminal look on a phone or a computer: the compact frame. TV and the other looks keep Material's own dialog. */
 @Composable
-private fun compact() = LocalLook.current == LIMINAL && !LocalPlatform.current.tv
+internal fun compact() = LocalLook.current == LIMINAL && !LocalPlatform.current.tv
 
 /**
  * Liminal 3.4: the one dialog of the app, in place of Material's AlertDialog (same slots, so a call site only

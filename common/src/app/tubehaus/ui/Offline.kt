@@ -28,6 +28,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,14 +135,76 @@ fun audioChoices(audio: List<Format>): List<Pair<String, String>> {
 @Composable
 private fun Choice(label: String, now: String, options: List<String>, pick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    val slim = compact()
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().then(if (slim) Modifier.height(40.dp) else Modifier.padding(top = 4.dp)), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = if (slim) c.onSurface else Color.Unspecified, modifier = Modifier.weight(1f))
         Box {
-            TextButton(onClick = { open = true }) { Text(now, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (slim) Row(
+                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(c.surfaceVariant).clickable { open = true }.padding(start = 10.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(now, style = MaterialTheme.typography.labelLarge, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 170.dp))
+                Icon(Sym.KeyboardArrowDown.outline, null, Modifier.padding(start = 2.dp).size(18.dp), tint = c.onSurfaceVariant)
+            } else TextButton(onClick = { open = true }) { Text(now, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             DropdownMenu(open, onDismissRequest = { open = false }) {
                 options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; pick(i) }) }
             }
         }
+    }
+}
+
+/** a yes/no of the download dialog: a switch in the compact frame, a checkbox in Material's */
+@Composable
+private fun Option(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {
+    val slim = compact()
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!slim) androidx.compose.material3.Checkbox(on, onCheckedChange = set)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = if (slim) MaterialTheme.typography.bodyMedium else LocalTextStyle.current, color = if (slim) c.onSurface else Color.Unspecified)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        }
+        if (slim) Switch(on, onCheckedChange = set, modifier = Modifier.padding(start = 8.dp).height(32.dp).scale(0.8f),
+            colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color.White))
+    }
+}
+
+/** the compact dialog's qualities: blocks of equal width, four to a row; "Audio only" takes two (0 = sound alone) */
+@Composable
+private fun QualityGrid(heights: List<Int>, pick: Int, video: (Int) -> Unit, sound: () -> Unit) {
+    // (height, columns it takes)
+    val rows = mutableListOf<MutableList<Pair<Int, Int>>>()
+    var used = 4
+    for ((h, span) in heights.map { it to 1 } + (0 to 2)) {
+        if (used + span > 4) { rows.add(mutableListOf()); used = 0 }
+        rows.last().add(h to span); used += span
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+        for (row in rows) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((h, span) in row) QualityCell(
+                if (h == 0) tr("Audio only") else if (h == 4320) "8K" else "${h}p", pick == h,
+                Modifier.weight(span.toFloat()),
+            ) { if (h == 0) sound() else video(h) }
+            val left = 4 - row.sumOf { it.second }
+            if (left > 0) Spacer(Modifier.weight(left.toFloat()))
+        }
+    }
+}
+
+@Composable
+private fun QualityCell(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier.height(36.dp).clip(shape).background(if (on) accentSoft else c.surfaceVariant)
+            .then(if (on) Modifier.border(1.dp, accent, shape) else Modifier)
+            .semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (on) accent else c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -174,46 +255,30 @@ fun OfflineDialog(app: AppState, v: Video) {
         title = { Text(tr("Download")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(v.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 8.dp))
-                for (h in heights) Row(
-                    Modifier.fillMaxWidth().clickable { pick = h; picked = true }.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(pick == h, onClick = { pick = h; picked = true })
-                    Text(if (h == 144) "${h}p · " + tr("smallest") else if (h == 4320) "8K" else "${h}p")
-                }
-                // the sound alone, as a song is kept: much smaller, and it plays with the screen off
-                Row(
-                    Modifier.fillMaxWidth().clickable { pick = 0 }.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(pick == 0, onClick = { pick = 0 })
-                    Text(tr("Audio only"))
+                Text(v.title, style = if (compact()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                    maxLines = if (compact()) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+                val slim = compact()
+                if (slim) QualityGrid(heights, pick, { pick = it; picked = true }, { pick = 0 })
+                else {
+                    for (h in heights) Row(
+                        Modifier.fillMaxWidth().clickable { pick = h; picked = true }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(pick == h, onClick = { pick = h; picked = true })
+                        Text(if (h == 144) "${h}p · " + tr("smallest") else if (h == 4320) "8K" else "${h}p")
+                    }
+                    // the sound alone, as a song is kept: much smaller, and it plays with the screen off
+                    Row(
+                        Modifier.fillMaxWidth().clickable { pick = 0 }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(pick == 0, onClick = { pick = 0 })
+                        Text(tr("Audio only"))
+                    }
                 }
                 // H.264 only: a file every phone gallery, TV and player plays smoothly (up to 1080p)
-                if (pick > 0 && !onServer) Row(
-                    Modifier.fillMaxWidth().clickable { h264 = !h264 }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Checkbox(h264, onCheckedChange = { h264 = it })
-                    Column {
-                        Text(tr("Plays everywhere"))
-                        Text(tr("H.264, up to 1080p: smooth in any gallery or player"), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (ServerVideo.on) Row(
-                    Modifier.fillMaxWidth().clickable { onServer = !onServer }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Checkbox(onServer, onCheckedChange = { onServer = it })
-                    Column {
-                        Text(tr("Keep on the server instead"))
-                        Text(tr("Every device then plays it from the server"), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                if (pick > 0 && !onServer) Option(tr("Plays everywhere"), tr("H.264, up to 1080p: smooth in any gallery or player"), h264) { h264 = it }
+                if (ServerVideo.on) Option(tr("Keep on the server instead"), tr("Every device then plays it from the server"), onServer) { onServer = it }
                 if (!onServer) {
                     val opts = AUDIO_KBPS.filter { k -> k == 0 || audioRates.isEmpty() || audioRates.any { it < k * 1.25 } }
                     Choice(tr("Audio quality"), audioLabel(kbps, audioRates), opts.map { audioLabel(it, audioRates) }) { kbps = opts[it] }
