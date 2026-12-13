@@ -2,6 +2,9 @@ package app.tubehaus.ui
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.height
 
 import androidx.compose.foundation.layout.Box
@@ -125,23 +128,25 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
     val open = screens.indexOfFirst { it.first == root }.let { if (onHome || (rail && it < 0)) -1 else it.coerceAtLeast(0) }
     if (screens.isEmpty() && !onHome && !discover) return
     // pills in a row that scrolls sideways, the open one filled (the web 1.0's tabs)
+    // Liminal 3.4: plain words, only the open one on a card
+    val limRow = LocalLook.current == LIMINAL && !app.platform.tv
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = if (LocalCompact.current) 12.dp else 16.dp, vertical = 6.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (limRow) 2.dp else 8.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        val lim = LocalLook.current == LIMINAL && !app.platform.tv
+        val lim = limRow
         // Liminal 3.4: Home is one chip; the feed's modes stay as they were set
         // already on Home: nothing to do (it doesn't reload); pull down for a fresh one
-        if (onHome && lim) Chip(true, onClick = { if (homeMode(app) != 0) HomeCtl.show(0) }, label = tr("Home"))
+        if (onHome && lim) LiminalTopChip(true, tr("Home")) { if (homeMode(app) != 0) HomeCtl.show(0) }
         if (onHome && !lim) {
             val mode = homeMode(app)
             Chip(mode == 0, onClick = { HomeCtl.show(0) }, label = tr("All"))
             Chip(mode == 2, onClick = { HomeCtl.show(2) }, label = tr("New to you"), icon = Sym.Bolt.outline)
             Chip(mode == 1, onClick = { HomeCtl.show(1) }, label = tr("Discover"), icon = Sym.Explore.outline)
         }
-        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label) { if (lim) ChipSlide.go(app, s) else app.go(s) } }
+        screens.forEachIndexed { i, (s, label) -> if (lim) LiminalTopChip(i == open, label) { ChipSlide.go(app, s) } else TopTab(i == open, label) { app.go(s) } }
         if (discover && !lim) Box {
             TopTab(false, tr("More")) { more = true }
             DropdownMenu(more, onDismissRequest = { more = false }) {
@@ -171,6 +176,43 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
             // a touch screen pulls the list down (or taps Home again) for a fresh one
             if (!app.platform.touch || app.platform.tv) Chip(false, onClick = { HomeCtl.fresh() }, label = tr("Refresh"), icon = Sym.Replay.outline)
         }
+    }
+}
+
+/**
+ * Liminal 3.4: one of Home's chips as plain words; the open one sits on a card (a soft accent fill that
+ * deepens to the top, a hairline edge), which settles in when it is chosen rather than being there already.
+ */
+@Composable
+private fun LiminalTopChip(selected: Boolean, label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val on = androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(if (selected) 220 else 120, easing = Motion.out), label = "chip")
+    val a = accent
+    val shape = Round(50)
+    Box(
+        Modifier.height(36.dp).tvClickable(shape, sink = 0.95f, onClick = onClick).semantics { this.selected = selected }
+            .drawBehind {
+                val k = on.value
+                if (k > 0.01f) {
+                    // the card grows out of the word a little as it comes in
+                    val s = 0.9f + 0.1f * k
+                    val w = size.width * s; val h = size.height * s
+                    val tl = androidx.compose.ui.geometry.Offset((size.width - w) / 2, (size.height - h) / 2)
+                    val sz = androidx.compose.ui.geometry.Size(w, h)
+                    val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
+                    drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(a.copy(alpha = 0.20f * k), a.copy(alpha = 0.09f * k)), startY = tl.y, endY = tl.y + h), tl, sz, r)
+                    val line = 1.dp.toPx()
+                    drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(a.copy(alpha = 0.38f * k), a.copy(alpha = 0.10f * k)), startY = tl.y, endY = tl.y + h),
+                        androidx.compose.ui.geometry.Offset(tl.x + line / 2, tl.y + line / 2), androidx.compose.ui.geometry.Size(w - line, h - line),
+                        androidx.compose.ui.geometry.CornerRadius((h - line) / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(line))
+                }
+            }
+            .padding(horizontal = 14.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Text(label, fontSize = 15.sp, maxLines = 1, letterSpacing = (-0.1).sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) c.onSurface else c.onSurfaceVariant)
     }
 }
 

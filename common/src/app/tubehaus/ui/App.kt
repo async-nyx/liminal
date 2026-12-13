@@ -528,7 +528,8 @@ internal fun Shell(app: AppState) {
                   // Liminal 3.4: one of Home's chips: in from the side it sits on
                   val chip = remember { ChipSlide.take() }
                   // Liminal 3.4: a page already loaded comes in from 70 %, not from nothing (no white flash between tabs)
-                  val floor = if (LocalLook.current == LIMINAL && cur !is Screen.Watch) 0.7f else 0f
+                  val limPage = LocalLook.current == LIMINAL
+                  val floor = if (limPage && cur !is Screen.Watch) 0.7f else 0f
                   val shown = remember { Animatable(if (cur is Screen.Watch || cur is Screen.Shorts) 1f else 0f) }
                   LaunchedEffect(Unit) { shown.animateTo(1f, if (chip != 0) tween(260, easing = Motion.out) else if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
                   Box(Modifier.fillMaxSize().then(if (swipeBack && !shortsOver) backSwipe else Modifier).graphicsLayer {
@@ -548,7 +549,8 @@ internal fun Shell(app: AppState) {
                           1 -> if (cur is Screen.NowPlaying) translationY = rest * 72.dp.toPx() else translationX += rest * 40.dp.toPx()
                           -1 -> translationX += -rest * 24.dp.toPx()
                           // a tab: the page rises in a little, as on the web
-                          else -> if (chip != 0) translationX += rest * chip * size.width * 0.3f else translationY = rest * 10.dp.toPx()
+                          // Liminal 3.4: sideways only (a chip) or just the fade (a bottom tab), never up from below
+                      else -> if (chip != 0) translationX += rest * chip * size.width * 0.3f else if (!limPage) translationY = rest * 10.dp.toPx()
                       }
                   }) { key(app.reload.value) {
                     when (cur) {

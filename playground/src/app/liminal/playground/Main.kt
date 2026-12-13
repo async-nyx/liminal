@@ -100,10 +100,11 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Liminal UI Playground · iPhone 14 (390×844) · development only",
-        undecorated = true, resizable = false,
+        // see-through around the phone's rounded corners: no dark edge left at the window's corners
+        undecorated = true, transparent = true, resizable = false,
         state = rememberWindowState(size = DpSize(Iphone14.width, Iphone14.height), position = at),
     ) {
-        Box(Modifier.background(Color(0xFF2B2D31))) {
+        Box {
             PhoneFrame(state)
             // the status bar's strip moves the window (there is no title bar)
             WindowDraggableArea(Modifier.fillMaxWidth().height(Iphone14.safeTop))
