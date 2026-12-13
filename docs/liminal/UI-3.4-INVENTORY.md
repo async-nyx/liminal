@@ -42,6 +42,29 @@ Only rows are hidden. `Settings` (the data model), saved files, defaults and imp
 are, so an install over the existing app keeps every value. Security rows are not touched: Export, Erase,
 PIN, Kids mode, server, engine, licences.
 
-## Proposal: the Settings to keep (awaiting approval)
+## Settings kept (user's choice, 2026-12-13: "Light/Dark only, minimum settings")
 
-See the list in the chat message of 2026-12-13. It will be added here once approved.
+`KEEP` in `SettingsScreen.kt`. Phones and the Playground show only these rows; a TV keeps the old list.
+
+| Group | Rows |
+|---|---|
+| Display | Theme: **Light / Dark** (an older "follow the system" or "black" shows as what it looks like) |
+| Language | Language |
+| Playback | Autoplay, Captions, Background play, Picture in picture when leaving the app |
+| Quality | Quality |
+| Integrations | SponsorBlock |
+| Your data | Pause watch history, Import, Export, Clear watch history, Erase everything, Liminal server |
+| About | YouTube engine, Copy error log, Liminal version, Licenses and source, Disclaimer, Performance diagnostics (test builds) |
+
+Hidden from the UI but still working with their saved values: People/PIN and Kids mode (a Kids lock
+still guards Settings), Region, and all the other rows. Switches show their name only; rows are flat with
+hairlines.
+
+## Done in this draft (`d2343351`)
+
+- Design tokens: one look `LIMINAL` on phones. Neutral greys, blue `#1D5BFF` (dark `#5B8CFF`) from the
+  logo, corners ×0.6, lighter type (Bold page titles, SemiBold names, no tight tracking).
+- Settings: about 20 rows, with no search box or category pills.
+- Tab bar: flat, full width, with a hairline on top, no capsule, shadow or spring animation. Shorts is gone
+  from phones: no tab and none in lists (`AppState.noShorts`).
+- Checks: iOS Kotlin cross-compile OK; `:verify:test` 40/40.
