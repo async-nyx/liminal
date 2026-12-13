@@ -482,6 +482,12 @@ private fun Info(app: AppState, v: Video, flush: Boolean = false, openDescriptio
     // larger channel line, and the views, date and the start of the description in a grey box below
     // flush: beside the up-next panel, where the page's margin already lines it up with the video
     val desk = !LocalCompact.current && !app.platform.touch
+    // Liminal 3.4: a phone's own compact layout (WatchInfo.kt)
+    if (!desk && LocalLook.current == LIMINAL) {
+        LiminalInfo(app, v, ::has) { if (openDescription != null) openDescription() else sheet = true }
+        if (sheet) DescriptionSheet(app, v, viewsText) { sheet = false }
+        return
+    }
     Column(Modifier.padding(horizontal = if (flush) 0.dp else 12.dp, vertical = 10.dp)) {
         if (desk) {
             if (has("title")) SelectionContainer {
@@ -751,7 +757,8 @@ private fun ActionChip(icon: ImageVector, label: String, onClick: () -> Unit) {
 /** What sits under the video, by Settings → Under the video: everything, only the title, or nothing. */
 internal fun LazyListScope.under(app: AppState, v: Video, flush: Boolean = false, openDescription: (() -> Unit)? = null) {
     when (app.store.settings.value.underVideo) {
-        0 -> { item { Info(app, v, flush, openDescription) }; item { SmartCard(app, v) } }
+        // Liminal 3.4: no generated overview card under the video
+        0 -> { item { Info(app, v, flush, openDescription) }; item { if (LocalLook.current != LIMINAL) SmartCard(app, v) } }
         1 -> item {
             Text(titleOf(v, app), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))

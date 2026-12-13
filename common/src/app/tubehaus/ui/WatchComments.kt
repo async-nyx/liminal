@@ -185,6 +185,24 @@ internal fun LazyListScope.related(app: AppState, big: Boolean, thumb: Dp = 200.
 internal fun CommentsTeaser(token: String, count: String = "", open: () -> Unit) {
     val pager = rememberPager(token, { YouTube.comments(token) }, { YouTube.comments(it) })
     val first = pager.items.firstOrNull()
+    // Liminal 3.4: a flat row, "Comments 1.2K" and one line of the first one; a tap opens them all
+    if (LocalLook.current == LIMINAL) {
+        val c = MaterialTheme.colorScheme
+        Column(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Comments"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (count.isNotEmpty()) Text(count, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+                Spacer(Modifier.weight(1f))
+                Icon(Sym.ChevronRight.outline, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
+            }
+            if (first != null) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(first.avatar, 20)
+                Text(first.text, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = c.outlineVariant)
+        return
+    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(Round(18.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -298,20 +316,22 @@ private fun ListBox(app: AppState, thumb: Dp, maxHeight: Dp) {
         .filter { p -> queue.none { it.id == p.id } }
     val all = played + cur + queue
     // Settings → Display → Neon frame: the playing one in its frame of light, or (off) just tinted
-    val neon = !app.store.settings.state.collectAsState().value.noNeon
+    // Liminal 3.4: flat, no neon frame, no box round it, and not taller than about four rows
+    val lim = LocalLook.current == LIMINAL
+    val neon = !app.store.settings.state.collectAsState().value.noNeon && !lim
     // saved, not just remembered: the page drops the box when it scrolls it away and makes it again when it comes back
     var open by rememberSaveable { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     val shape = Round(12.dp)
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope { Quiet }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(shape).border(1.dp, c.outlineVariant, shape)) {
+    Column(if (lim) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(shape).border(1.dp, c.outlineVariant, shape)) {
         // the header in a box colour of its own (the description's), as YouTube's: it sets the box apart from the page
-        Row(Modifier.fillMaxWidth().background(c.surfaceContainer).clickable { open = !open }.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+        Row(Modifier.fillMaxWidth().background(if (lim) c.background else c.surfaceContainer).clickable { open = !open }.padding(start = if (lim) 12.dp else 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                Text(pb.listTitle.ifEmpty { tr(if (pb.ownQueue) "Queue" else "Up next") }, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(pb.listTitle.ifEmpty { tr(if (pb.ownQueue) "Queue" else "Up next") }, style = if (lim) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    fontWeight = if (lim) FontWeight.SemiBold else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // where you are and how long it all is, as YouTube's box says it; folded: what plays next
                 val total = all.sumOf { it.lengthSec.coerceAtLeast(0) }
                 val where = "${played.size + 1} / ${all.size}" + (if (total > 0) " · " + duration(total) else "")
@@ -377,7 +397,7 @@ private fun ListBox(app: AppState, thumb: Dp, maxHeight: Dp) {
             override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
                 if (latch?.box == true) available else Velocity.Zero
         } }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight).nestedScroll(wheel, up).let { m ->
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (lim) minOf(maxHeight, 300.dp) else maxHeight).nestedScroll(wheel, up).let { m ->
             if (latch == null) m else m.pointerInput(latch) {
                 awaitPointerEventScope {
                     while (true) {

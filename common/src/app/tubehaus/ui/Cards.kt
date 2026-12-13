@@ -171,7 +171,7 @@ fun PlaylistRow(p: Playlist, app: AppState) {
 }
 
 @Composable
-fun SubscribeButton(cid: String, name: String, thumb: String, app: AppState) {
+fun SubscribeButton(cid: String, name: String, thumb: String, app: AppState, small: Boolean = false) {
     // collected, so the button turns over the moment you press it (it used to wait for the page to reload)
     val subbed = cid in app.store.lib.state.collectAsState().value.subs
     // from the bright pill to the grey one (and back) in a short fade, not a jump
@@ -200,11 +200,11 @@ fun SubscribeButton(cid: String, name: String, thumb: String, app: AppState) {
                 scope.launch { pop.snapTo(0.9f); pop.animateTo(1f, spring(0.4f, Spring.StiffnessMedium)) }
             },
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg),
-            contentPadding = PaddingValues(start = if (withBell) 12.dp else 18.dp, end = if (withBell) 10.dp else 18.dp),
-            modifier = Modifier.height(40.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+            contentPadding = PaddingValues(start = if (withBell) 12.dp else if (small) 14.dp else 18.dp, end = if (withBell) 10.dp else if (small) 14.dp else 18.dp),
+            modifier = Modifier.height(if (small) 34.dp else 40.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
         ) {
             if (withBell) Icon(if (muted) Sym.Notifications.outline else Sym.Notifications.fill, null, Modifier.padding(end = 6.dp).size(18.dp))
-            Text(tr(if (subbed) "Subscribed" else "Subscribe"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(tr(if (subbed) "Subscribed" else "Subscribe"), fontSize = if (small) 13.sp else 14.sp, fontWeight = if (small) FontWeight.SemiBold else FontWeight.Bold)
             if (withBell) Icon(Sym.KeyboardArrowDown.outline, null, Modifier.padding(start = 2.dp).size(18.dp))
         }
         androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }) {
