@@ -3,6 +3,10 @@ package app.tubehaus.ui
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.height
@@ -188,9 +192,13 @@ private fun LiminalTopChip(selected: Boolean, label: String, onClick: () -> Unit
     val c = MaterialTheme.colorScheme
     val on = androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(if (selected) 220 else 120, easing = Motion.out), label = "chip")
     val a = accent
-    val shape = Round(50)
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down = touch.collectIsPressedAsState()
     Box(
-        Modifier.height(36.dp).tvClickable(shape, sink = 0.95f, onClick = onClick).semantics { this.selected = selected }
+        // no focus ring: a tapped chip kept the keyboard's focus and drew a dark 3 dp ring round its card
+        Modifier.height(34.dp).graphicsLayer { val p = if (down.value) 0.95f else 1f; scaleX = p; scaleY = p }
+            .focusProperties { canFocus = false }
+            .clickable(touch, indication = null, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick).semantics { this.selected = selected }
             .drawBehind {
                 val k = on.value
                 if (k > 0.01f) {
@@ -207,7 +215,7 @@ private fun LiminalTopChip(selected: Boolean, label: String, onClick: () -> Unit
                         androidx.compose.ui.geometry.CornerRadius((h - line) / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(line))
                 }
             }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 11.dp),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Text(label, fontSize = 15.sp, maxLines = 1, letterSpacing = (-0.1).sp,
