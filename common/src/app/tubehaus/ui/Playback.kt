@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import app.tubehaus.perf.Perf
 import app.tubehaus.engine.Diag
 import app.tubehaus.engine.FrameRate
 import app.tubehaus.engine.SponsorBlock
@@ -66,6 +67,8 @@ class Playback(private val app: AppState) {
         private set
     var loading by mutableStateOf(false)
         private set
+    /** between a tap and the first picture: work that can wait, waits */
+    val opening: Boolean get() = loading || app.player.state.value.let { video != null && error == null && it.error == null && !it.firstFrame }
     /** videos to play after this one (a playlist you started) */
     var queue by mutableStateOf<List<Video>>(emptyList())
         private set
@@ -374,6 +377,7 @@ class Playback(private val app: AppState) {
         // another video starts at its own speed; the same one again keeps the one picked for it
         if (picked?.id != v.id) picked = null
         video = v
+        Perf.openStart(v.id)
         // a queue made by hand (#59) keeps going when another video is opened on the way, and as it plays;
         // a playlist's list replaces it
         val mine = ownQueue && !asSong && newQueue.all { n -> queue.any { it.id == n.id } }
@@ -415,6 +419,7 @@ class Playback(private val app: AppState) {
                     if (video?.id == v.id) {
                         related = Pager({ Page(d.related, d.relatedNext) }, YouTube::relatedMore).also { it.load() }
                         details = d
+                        Perf.openStep(v.id, "details")
                         // its title is in the app's language (#384); a video opened from a link or a notification knows
                         // only its id, and if it then won't play, this is also where its channel comes from
                         video?.let { cur ->
@@ -454,6 +459,7 @@ class Playback(private val app: AppState) {
                     return@launch
                 }
                 stream = s
+                Perf.openStep(v.id, "streams")
                 // the player response knows the exact channel and length; its title is the uploaded one, so the
                 // watch page's or the list's (in the app's language) comes first (#384)
                 video = v.copy(
@@ -551,6 +557,7 @@ class Playback(private val app: AppState) {
                 album = activeSong?.album ?: "",
                 artwork = activeSong?.art?.ifEmpty { video?.thumbHigh ?: "" } ?: (video?.thumbHigh ?: ""),
                 music = music,
+                poster = if (set.hideThumbs) "" else video?.thumbHigh ?: "",
             ),
         )
         player.setSound(soundFor(set, s, music))

@@ -17,6 +17,10 @@ on:
         description: "Test build with the performance recorder (Settings → About → Performance diagnostics)"
         type: boolean
         default: false
+      concurrent_gc:
+        description: "Kotlin/Native concurrent GC (cms, experimental). Untick to build with the default collector"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -70,7 +74,8 @@ jobs:
           echo "a98e480b9108a9d673e2de0c20a61f45b30c3f7a4c67fc11abc28da3140b4292  ios/patch/patch.js" | shasum -a 256 -c
       - name: Kotlin → LiminalKit.framework
         run: |
-          ./gradlew :ios:linkReleaseFrameworkIosArm64 --stacktrace
+          set -o pipefail
+          ./gradlew :ios:linkReleaseFrameworkIosArm64 -Pliminal.profilePhases=true -Pkotlin.native.binary.gc=${{ inputs.concurrent_gc && 'cms' || 'pmcs' }} --stacktrace 2>&1 | tee link.log
           mkdir -p ios/build/kit && cp -R ios/build/bin/iosArm64/releaseFramework/LiminalKit.framework ios/build/kit/
       - name: XcodeGen 2.49.1 (pinned by SHA-256)
         run: |
@@ -146,6 +151,8 @@ jobs:
           mkdir -p out/Payload && cp -R "$app" out/Payload/
           cd out && zip -qrX Liminal.ipa Payload && unzip -l Liminal.ipa | tail -3
           shasum -a 256 Liminal.ipa | tee Liminal.ipa.sha256
+          cp ../link.log . || true
+          echo "gc=${{ inputs.concurrent_gc && 'cms' || 'pmcs' }} diagnostics=${{ inputs.diagnostics }} commit=$GITHUB_SHA" > build-config.txt
           cp ../required-reason-symbols.txt ../entitlements.txt ../bundle-files.sha256 ../app-Info.plist ../binary-hosts.txt . || true
           du -h Liminal.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -159,6 +166,8 @@ jobs:
             out/bundle-files.sha256
             out/app-Info.plist
             out/binary-hosts.txt
+            out/build-config.txt
+            out/link.log
           if-no-files-found: error
           retention-days: 14
 

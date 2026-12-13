@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -39,9 +40,25 @@ import platform.JavaScriptCore.JSValue
  * handles, and every HTTP request is checked by [BridgePolicy] first (F-03).
  */
 object Engine {
-    private val lock = Mutex()
-    private var ctx: JSContext? = null
-    private var nextCall = 0
+    /**
+     * One JavaScript context with its own thread. A context runs one thing at a time, so whatever else
+     * the app asks YouTube (watch pages, comments, dozens of channel pages for their pictures) stood
+     * between a tap and the video's streams. Phase 3.5: the streams have a lane of their own.
+     */
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private class Lane(name: String) {
+        val lock = Mutex()
+        var ctx: JSContext? = null
+        var nextCall = 0
+        /** calls inside this context now: it is only dropped with none ([trim]) */
+        val running = kotlin.concurrent.AtomicInt(0)
+        val thread by lazy { kotlinx.coroutines.newSingleThreadContext(name) }
+    }
+
+    /** everything but the streams (and the streams too while [Perf.Fix.playLane] is off) */
+    private val browse = Lane("liminal-engine")
+    /** only "stream": what the player waits for */
+    private val play = Lane("liminal-engine-play")
 
     /** the engine in use, for Settings: its version and where it came from */
     var version = 0
@@ -95,25 +112,47 @@ object Engine {
         })
     }.toString()
 
-    /**
-     * Liminal (Phase 3.3): the engine's own thread. JavaScriptCore inside an app has no JIT, so engine.js
-     * runs interpreted; with the JSON of each answer that is tens of milliseconds a call, which on the
-     * main thread (the callers' AppState.scope) were frames the user lost. One thread, so the context is
-     * never used by two at once (the [lock] still guards it when [Perf.Fix.engineThread] is off).
-     */
-    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val thread by lazy { kotlinx.coroutines.newSingleThreadContext("liminal-engine") }
-
     /** runs [op] of engine.js with [args] and returns what it gives back */
     suspend fun call(op: String, args: JsonArray): JsonElement = Perf.timed("engine.$op") {
         Perf.count("engine call")
-        if (Perf.Fix.engineThread) kotlinx.coroutines.withContext(thread) { callHere(op, args) } else callHere(op, args)
+        val lane = if (op == "stream" && Perf.Fix.playLane) play else browse
+        // Phase 3.3: off the main thread. JavaScriptCore inside an app has no JIT, so engine.js runs
+        // interpreted; with the JSON of each answer that is tens of milliseconds a call.
+        // NonCancellable: one call's loop also answers requests other calls queued (__drain takes them all),
+        // so a caller that went away midway (a card scrolled off) left those calls waiting until they
+        // timed out, and its own result stayed in the context for good. The caller is still cancelled after.
+        val on = if (Perf.Fix.engineThread) lane.thread + kotlinx.coroutines.NonCancellable else kotlinx.coroutines.NonCancellable
+        kotlinx.coroutines.withContext(on) {
+            lane.running.incrementAndGet()
+            try { callHere(lane, op, args) } finally { lane.running.decrementAndGet() }
+        }
     }
 
-    private suspend fun callHere(op: String, args: JsonArray): JsonElement {
-        val id = lock.withLock {
-            val c = Perf.span("engine.load") { ctx ?: load().also { ctx = it } }
-            val n = ++nextCall
+    /**
+     * Gives memory back: drops the contexts nobody is in; the next call loads the engine again. Short of
+     * memory ([warning]): both. Just gone to the background: only the video's, and not while it holds the
+     * prepared player script of the TV path, which takes seconds to make again.
+     */
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlin.native.runtime.NativeRuntimeApi::class)
+    fun trim(warning: Boolean) {
+        for (lane in if (warning) listOf(browse, play) else listOf(play)) {
+            if (lane.ctx == null) continue
+            kotlinx.coroutines.GlobalScope.launch(lane.thread) {
+                val dropped = lane.lock.withLock {
+                    val c = lane.ctx
+                    if (c == null || lane.running.value != 0 || (!warning && c.evaluateScript("!!__cipher.pre")?.toBool() == true)) false
+                    else { lane.ctx = null; true }
+                }
+                // the context is freed with its Kotlin wrapper: collect now rather than some time later
+                if (dropped) kotlin.native.runtime.GC.collect()
+            }
+        }
+    }
+
+    private suspend fun callHere(lane: Lane, op: String, args: JsonArray): JsonElement {
+        val id = lane.lock.withLock {
+            val c = Perf.span("engine.load") { lane.ctx ?: load().also { lane.ctx = it } }
+            val n = ++lane.nextCall
             // strings go in as JSON string literals (valid JavaScript), so nothing crosses the bridge but text
             Perf.span("engine.js") { c.run("__run($n, ${JsonPrimitive(op)}, ${JsonPrimitive(args.toString())}, ${JsonPrimitive(env())})") }
             n
@@ -121,8 +160,8 @@ object Engine {
         var idle = 0
         while (true) {
             Perf.count("engine poll")
-            val (done, reqs) = lock.withLock {
-                val c = ctx ?: throw YtError("The YouTube engine was reloaded", YtError.Kind.OTHER)
+            val (done, reqs) = lane.lock.withLock {
+                val c = lane.ctx ?: throw YtError("The YouTube engine was reloaded", YtError.Kind.OTHER)
                 val t = Perf.span("engine.js") { c.run("__take($id)") ?: "{}" }
                 val d = Perf.span("engine.parse") { parse(t) }
                 if (d.at("state").str != "pending") d to JsonArray(emptyList())
@@ -137,8 +176,8 @@ object Engine {
             }
             idle = 0
             val answers = coroutineScope { reqs.map { r -> async { r.at("rid").str to answer(r) } }.awaitAll() }
-            lock.withLock {
-                val c = ctx ?: return@withLock
+            lane.lock.withLock {
+                val c = lane.ctx ?: return@withLock
                 Perf.span("engine.js") { for ((rid, a) in answers) c.run("__reply($rid, ${JsonPrimitive(a)})") }
             }
         }
@@ -154,6 +193,9 @@ object Engine {
         throw YtError(msg, kind)
     }
 
+    /** the last part of an address, without its query: what the recorder names a request by */
+    private fun endpoint(url: String): String = url.substringBefore('?').substringAfterLast('/').take(24)
+
     /** what the app does for one thing the engine asks for; the answer as JSON */
     private suspend fun answer(r: JsonElement): String = when (r.at("kind").str) {
         "visitor" -> buildJsonObject { put("value", InnerTube.visitor()) }.toString()
@@ -168,7 +210,7 @@ object Engine {
                     buildJsonObject { put("error", "refused by Liminal: " + v.reason) }.toString()
                 }
                 is BridgePolicy.Verdict.Allow -> {
-                    val send: suspend () -> Pair<Int, String> = { Net.engineRequest(v.method, v.url, v.headers, r.at("body").str) }
+                    val send: suspend () -> Pair<Int, String> = { Perf.timed("http " + endpoint(v.url)) { Net.engineRequest(v.method, v.url, v.headers, r.at("body").str) } }
                     // YouTube's own API: wait and retry when it says "too many requests" (Backoff)
                     val (status, body) = if (v.url.startsWith("https://www.youtube.com/youtubei/")) Backoff.retryStatus(send) else send()
                     buildJsonObject { put("status", status); put("body", body) }.toString()

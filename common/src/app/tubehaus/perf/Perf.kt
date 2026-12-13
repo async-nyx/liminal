@@ -53,8 +53,11 @@ object Perf {
         @Volatile var songBlur = true
         /** Compose Multiplatform's parallel rendering (encodes the GPU work off the main thread); next start */
         @Volatile var parallelRendering = false
+        /** Phase 3.5: a video's streams in a JavaScript context of their own, not behind every other engine call */
+        @Volatile var playLane = true
 
-        fun signature(): String = (if (engineThread) "E+" else "E-") + (if (songBlur) "B+" else "B-") + (if (parallelRendering) "P+" else "P-")
+        fun signature(): String = (if (engineThread) "E+" else "E-") + (if (songBlur) "B+" else "B-") + (if (parallelRendering) "P+" else "P-") +
+            (if (playLane) "L+" else "L-")
     }
 
     private val lock = SysLock()
@@ -81,6 +84,7 @@ object Perf {
                     "engineThread" -> Fix.engineThread = v
                     "songBlur" -> Fix.songBlur = v
                     "parallelRendering" -> Fix.parallelRendering = v
+                    "playLane" -> Fix.playLane = v
                 }
             }
         }
@@ -91,7 +95,7 @@ object Perf {
         runCatching {
             f.parent?.let { FileSystem.SYSTEM.createDirectories(it) }
             FileSystem.SYSTEM.write(f) {
-                writeUtf8("engineThread=${b(Fix.engineThread)}\nsongBlur=${b(Fix.songBlur)}\nparallelRendering=${b(Fix.parallelRendering)}\n")
+                writeUtf8("engineThread=${b(Fix.engineThread)}\nsongBlur=${b(Fix.songBlur)}\nparallelRendering=${b(Fix.parallelRendering)}\nplayLane=${b(Fix.playLane)}\n")
             }
         }
         mark("switches " + Fix.signature())
@@ -116,7 +120,7 @@ object Perf {
     }
 
     fun reset() = lock.run {
-        groups.clear(); spans.clear(); counters.clear(); events.clear(); startedAt = if (recording) nanos() else 0L
+        groups.clear(); spans.clear(); counters.clear(); events.clear(); opens.clear(); worst.clear(); notes.clear(); startedAt = if (recording) nanos() else 0L
     }
 
     // ---------------------------------------------------------------- what is recorded
@@ -135,6 +139,8 @@ object Perf {
         var memMax = 0.0; var memSum = 0.0
         var thermalMax = 0
         var gcPauses = 0; var gcPauseSum = 0.0; var gcPauseMax = 0.0
+        /** the memory by owner at the largest footprint sampled in this group */
+        var peakMb = 0.0; var peak = ""
     }
 
     private class SpanStat {
@@ -148,8 +154,56 @@ object Perf {
     private val events = ArrayDeque<JsonObject>()
     private const val KEEP_EVENTS = 4000
 
+    /** one video being opened: milliseconds from the tap to each step */
+    private class Open(val id: String, val at: Long, val tag: String) { val steps = LinkedHashMap<String, Long>() }
+    private val opens = ArrayDeque<Open>()
+    private const val KEEP_OPENS = 8
+    /** the longest main-thread stalls: how long, when, on what screen, doing what */
+    private val worst = ArrayList<Pair<Double, String>>()
+    /** short facts from elsewhere (the player's access log, a download's speed) */
+    private val notes = ArrayDeque<String>()
+    /** the sheet between the video page and the mini player is moving (WatchSheet) */
+    @Volatile var sheetMoving = false
+    @Volatile private var openingSince = -1L
+
+    /** a tap asked for [id] */
+    fun openStart(id: String) {
+        if (!recording) return
+        lock.run {
+            val now = nanos()
+            openingSince = now
+            opens.addLast(Open(id, now, tag()))
+            while (opens.size > KEEP_OPENS) opens.removeFirst()
+        }
+    }
+
+    /** [step] of opening [id] is done (the first time only) */
+    fun openStep(id: String, step: String) {
+        if (!recording) return
+        lock.run {
+            val o = opens.lastOrNull { it.id == id } ?: return@run
+            if (step in o.steps) return@run
+            val ms = (nanos() - o.at) / 1_000_000L
+            o.steps[step] = ms
+            if (step == "picture") openingSince = -1L
+            event(buildJsonObject { put("t", t()); put("open", step); put("ms", ms) })
+        }
+    }
+
+    fun note(what: String) {
+        if (!recording) return
+        lock.run {
+            notes.addLast(what)
+            while (notes.size > 12) notes.removeFirst()
+            event(buildJsonObject { put("t", t()); put("note", what) })
+        }
+    }
+
     /** the group now: what is on screen, playing or not, full screen, the switches */
-    private fun tag(): String = screen + (if (fullscreen) "+full" else "") + (if (playing) "+play" else "") + " " + Fix.signature()
+    private fun tag(): String = screen + (if (fullscreen) "+full" else "") + (if (playing) "+play" else "") +
+        // the moments the user feels: a video on its way (15 s at most), the sheet moving
+        (if (openingSince >= 0 && nanos() - openingSince < 15_000_000_000L) "+open" else "") + (if (sheetMoving) "+sheet" else "") +
+        " " + Fix.signature()
 
     private fun group(): Group = groups.getOrPut(tag()) { Group() }
 
@@ -170,6 +224,8 @@ object Perf {
     fun frame(ms: Double, budgetMs: Double) {
         if (!recording || ms <= 0.0) return
         lock.run {
+            // the first frame after a tap: how long the app took to answer it on screen
+            opens.lastOrNull()?.takeIf { "frame" !in it.steps }?.let { it.steps["frame"] = (nanos() - it.at) / 1_000_000L }
             val g = group()
             g.frames++
             g.frameMsSum += ms
@@ -192,6 +248,9 @@ object Perf {
         lock.run {
             val g = group()
             g.stalls++; g.stallMsSum += ms; if (ms > g.stallMax) g.stallMax = ms
+            worst.add(ms to "${r1(ms)} ms at ${t()} s [${tag()}] ${during ?: ""}")
+            worst.sortByDescending { it.first }
+            while (worst.size > 5) worst.removeAt(worst.size - 1)
             event(buildJsonObject { put("t", t()); put("stall", r1(ms)); put("tag", tag()); if (during != null) put("in", during) })
         }
     }
@@ -212,6 +271,16 @@ object Perf {
                 if (gcPausesMs.isNotEmpty()) putJsonArray("gc") { gcPausesMs.forEach { add(kotlinx.serialization.json.JsonPrimitive(r1(it))) } }
                 putJsonObject("counts") { c.forEach { (k, v) -> put(k, v) } }
             })
+        }
+    }
+
+    /** every 10 s, off the main thread: what the footprint is made of */
+    fun memorySample(footprintMb: Double, owners: String) {
+        if (!recording) return
+        lock.run {
+            val g = group()
+            if (footprintMb > g.peakMb) { g.peakMb = footprintMb; g.peak = owners }
+            event(buildJsonObject { put("t", t()); put("tag", tag()); put("owners", owners) })
         }
     }
 
@@ -278,7 +347,7 @@ object Perf {
     }
 
     /** the summary, short enough for a screenshot: one block per group, then the spans that cost the most */
-    fun summary(): String = lock.run {
+    fun summary(memory: String = ""): String = lock.run {
         val sb = StringBuilder()
         sb.append("Liminal perf · ").append(device).append(" · ").append(if (recording) "recording" else "stopped")
             .append(" · ").append(r1(t())).append(" s\n")
@@ -294,14 +363,26 @@ object Perf {
                 .append(if (g.seconds > 0) r1(g.cpuSum / g.seconds) else 0.0).append('/').append(r1(g.cpuMax))
                 .append("% · mem ").append(r1(g.memMax)).append(" MB · gc ").append(g.gcPauses).append('/').append(r1(g.gcPauseMax))
                 .append(" ms · thermal ").append(g.thermalMax).append('\n')
+            if (g.peak.isNotEmpty()) sb.append("  at peak: ").append(g.peak).append('\n')
         }
+        if (memory.isNotEmpty()) sb.append("\nmemory now: ").append(memory).append('\n')
+        if (opens.isNotEmpty()) {
+            sb.append("\nopening a video, ms after the tap:\n")
+            for (o in opens) {
+                sb.append("  ").append(o.id.take(4)).append(':')
+                o.steps.entries.sortedBy { it.value }.forEach { (k, v) -> sb.append(' ').append(k).append(' ').append(v) }
+                sb.append('\n')
+            }
+        }
+        if (worst.isNotEmpty()) { sb.append("\nlongest stalls:\n"); worst.forEach { sb.append("  ").append(it.second).append('\n') } }
+        if (notes.isNotEmpty()) { sb.append("\nnotes:\n"); notes.forEach { sb.append("  ").append(it).append('\n') } }
         val top = spans.entries.filter { it.value.mainUs > 0 }.sortedByDescending { it.value.mainUs }.take(8)
         if (top.isNotEmpty()) {
             sb.append("\nmain thread: span n · total ms · max ms · >16ms\n")
             for ((name, s) in top) sb.append("  ").append(name).append(' ').append(s.mainN).append(" · ").append(r1(s.mainUs / 1000.0))
                 .append(" · ").append(r1(s.mainMaxUs / 1000.0)).append(" · ").append(s.mainOver16).append('\n')
         }
-        val off = spans.entries.filter { it.value.mainUs == 0L }.sortedByDescending { it.value.totalUs }.take(6)
+        val off = spans.entries.filter { it.value.mainUs == 0L }.sortedByDescending { it.value.totalUs }.take(12)
         if (off.isNotEmpty()) {
             sb.append("\nother threads / wall: span n · avg ms · max ms\n")
             for ((name, s) in off) sb.append("  ").append(name).append(' ').append(s.n).append(" · ")
@@ -316,10 +397,15 @@ object Perf {
     }
 
     /** everything, for the export: the groups with their frame-time histograms, the spans, the timeline */
-    fun json(version: String): String = lock.run {
+    fun json(version: String, memory: String = ""): String = lock.run {
         buildJsonObject {
             put("app", "Liminal"); put("version", version); put("device", device); put("seconds", r1(t()))
             put("switches", Fix.signature())
+            put("memoryNow", memory)
+            put("opens", buildJsonArray {
+                opens.forEach { o -> add(buildJsonObject { put("id", o.id); put("tag", o.tag); o.steps.forEach { (k, v) -> put(k, v) } }) }
+            })
+            put("notes", buildJsonArray { notes.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             putJsonObject("groups") {
                 for ((k, g) in groups) putJsonObject(k) {
                     put("frames", g.frames); put("hitches", g.hitches); put("lostFrames", g.lostFrames); put("over50ms", g.long)
@@ -328,6 +414,7 @@ object Perf {
                     put("stalls", g.stalls); put("stallMsSum", r1(g.stallMsSum)); put("stallMax", r1(g.stallMax))
                     put("seconds", g.seconds); put("cpuAvg", if (g.seconds > 0) r1(g.cpuSum / g.seconds) else 0.0); put("cpuMax", r1(g.cpuMax))
                     put("memAvg", if (g.seconds > 0) r1(g.memSum / g.seconds) else 0.0); put("memMax", r1(g.memMax)); put("thermalMax", g.thermalMax)
+                    put("peakOwners", g.peak)
                     put("gcPauses", g.gcPauses); put("gcPauseSum", r1(g.gcPauseSum)); put("gcPauseMax", r1(g.gcPauseMax))
                     putJsonArray("hist") { g.hist.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
                 }

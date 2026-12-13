@@ -35,6 +35,11 @@ import platform.darwin.mach_task_self_
 import platform.darwin.natural_tVar
 import platform.darwin.task_info
 import platform.darwin.task_vm_info_data_t
+import platform.darwin.vm_address_tVar
+import platform.darwin.vm_kernel_page_size
+import platform.darwin.vm_region_recurse_64
+import platform.darwin.vm_region_submap_info_64
+import platform.darwin.vm_size_tVar
 import platform.posix.RUSAGE_SELF
 import platform.posix.getrusage
 import platform.posix.rusage
@@ -131,6 +136,7 @@ object PerfProbe {
         var nextSample = lastWall + 1_000_000_000L
         var lastEpoch = gc()?.first ?: -1L
         ackAt = 0L; pingAt = 0L
+        var seconds = 0
         while (currentCoroutineContext().isActive) {
             delay(10)
             val now = Perf.nanos()
@@ -164,6 +170,7 @@ object PerfProbe {
                 }
                 Perf.sample(pct, footprintMb(), NSProcessInfo.processInfo.thermalState.value.toInt(), battery, pauses)
                 wantBattery = true
+                if (++seconds % 10 == 1) Perf.memorySample(footprintMb(), memory())
                 nextSample = now + 1_000_000_000L
             }
         }
@@ -184,6 +191,56 @@ object PerfProbe {
         val kr = task_info(mach_task_self_, TASK_VM_INFO.convert(), info.ptr.reinterpret(), count.ptr)
         if (kr == KERN_SUCCESS) info.phys_footprint.toDouble() / 1_048_576.0 else -1.0
     }
+
+    /**
+     * The footprint by owner: every region of the app's address space, its pages that count against the app
+     * (dirty and swapped or compressed), added up by the tag its allocator gave it (mach/vm_statistics.h)
+     */
+    fun memory(): String = memScoped {
+        val address = alloc<vm_address_tVar>()
+        val size = alloc<vm_size_tVar>()
+        val depth = alloc<natural_tVar>()
+        val info = alloc<vm_region_submap_info_64>()
+        val count = alloc<mach_msg_type_number_tVar>()
+        val byOwner = HashMap<String, Long>()
+        var at: ULong = 0u
+        var level = 0u
+        val page = vm_kernel_page_size.toLong()
+        var regions = 0
+        while (regions < 100_000) {
+            address.value = at.convert()
+            depth.value = level.convert()
+            count.value = (sizeOf<vm_region_submap_info_64>() / sizeOf<natural_tVar>()).convert()
+            if (vm_region_recurse_64(mach_task_self_, address.ptr, size.ptr, depth.ptr, info.ptr.reinterpret(), count.ptr) != KERN_SUCCESS) break
+            if (info.is_submap != 0) { level++; continue }
+            regions++
+            val bytes = (info.pages_dirtied.toLong() + info.pages_swapped_out.toLong()) * page
+            if (bytes > 0) {
+                val owner = owner(info.user_tag.toInt())
+                byOwner[owner] = (byOwner[owner] ?: 0L) + bytes
+            }
+            at = address.value.convert<ULong>() + size.value.convert<ULong>()
+        }
+        val heap = gcHeap()
+        "footprint ${footprintMb().toInt()} MB" + (if (heap >= 0) " · Kotlin heap ${heap shr 20} MB" else "") + " · " +
+            byOwner.entries.sortedByDescending { it.value }.filter { it.value >= 4L shl 20 }.joinToString(" · ") { "${it.key} ${it.value shr 20}" }
+    }
+
+    private fun owner(tag: Int): String = when (tag) {
+        1, 2, 3, 4, 6, 7, 8, 9, 11, 12 -> "malloc"
+        30 -> "stacks"
+        52, 54, 55, 56, 58 -> "CoreGraphics/ImageIO"
+        41, 42 -> "Foundation/CoreUI"
+        62, 63, 64, 65 -> "JavaScript"
+        88 -> "IOSurface"
+        100 -> "GPU (IOAccelerator)"
+        246 -> "Kotlin"
+        0 -> "untagged"
+        else -> "tag$tag"
+    }
+
+    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)
+    private fun gcHeap(): Long = kotlin.native.runtime.GC.lastGCInfo?.memoryUsageAfter?.get("heap")?.totalObjectsSizeBytes ?: -1L
 
     /** Kotlin/Native's last garbage collection: its number and how long it stopped the app's threads (ms) */
     @OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)

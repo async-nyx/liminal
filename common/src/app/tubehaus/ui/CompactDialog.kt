@@ -68,6 +68,8 @@ fun CompactDialog(
     danger: Boolean = false,
     properties: DialogProperties = DialogProperties(),
 ) {
+    // a list in a dialog doesn't reach the bottom of the screen
+    @Suppress("NAME_SHADOWING") val text: (@Composable () -> Unit)? = text?.let { body -> { NoBottomRoom(body) } }
     if (!compact()) {
         AlertDialog(
             onDismissRequest = onDismissRequest, confirmButton = confirmButton, modifier = modifier,

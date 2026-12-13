@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.gestures.detectTapGestures
 import app.tubehaus.engine.YouTube
 import app.tubehaus.engine.Sys
@@ -87,6 +89,8 @@ import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -198,15 +202,15 @@ fun App(app: AppState) {
                             LocalDensity provides Density(d.density, d.fontScale * settings.textScale),
                         ) {
                             when {
-                                settings.lang.isEmpty() -> LanguagePicker(app)
-                                !settings.welcomed && app.store.lib.value.subs.isEmpty() -> Welcome(app)
+                                settings.lang.isEmpty() -> ClearOfEdges { LanguagePicker(app) }
+                                !settings.welcomed && app.store.lib.value.subs.isEmpty() -> ClearOfEdges { Welcome(app) }
                                 app.pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                                     app.player.View(Modifier.fillMaxSize())
                                 }
                                 // a TV: its own big-screen layout and player
                                 tv -> TvApp(app)
                                 // a phone or computer the household shares: "Who's watching?" when it opens
-                                !app.whoAsked && app.store.people.value.askOnOpen && app.store.people.value.names.size > 1 -> WhoIsWatching(app, app.store.people.value)
+                                !app.whoAsked && app.store.people.value.askOnOpen && app.store.people.value.names.size > 1 -> ClearOfEdges { WhoIsWatching(app, app.store.people.value) }
                                 app.fullscreen && app.current is Screen.Watch -> FullscreenWatch(app)
                                 else -> Shell(app)
                             }
@@ -245,6 +249,11 @@ fun App(app: AppState) {
         }
     }
 }
+
+/** a screen with no bar of its own, kept off the status bar and the home indicator */
+@Composable
+private fun ClearOfEdges(content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)) { content() }
 
 /** TV remote keys for every screen: the search key, and Shorts (up and down change the Short, OK pauses) */
 private fun tvKey(app: AppState, e: KeyEvent): Boolean {
@@ -327,6 +336,8 @@ internal fun Shell(app: AppState) {
     val cur = if (sheet && now is Screen.Watch || shortsOver) app.stack.lastOrNull { it !is Screen.Watch && it != now } ?: Screen.Home else now
     val depth = app.stack.lastIndexOf(cur) + 1
     var barPx by remember { mutableStateOf(0) }
+    // edge to edge: what the pages' lists leave free at the bottom for the bar over them
+    val room = remember { BottomRoom() }
     // the video page keeps the top bar too (not on a TV, where the picture takes the whole screen)
     // a computer keeps it on the search page too: its search box is the one in the bar, as on YouTube's website
     val showTop = (cur !is Screen.Watch || !app.platform.tv) && cur !is Screen.Shorts && (cur !is Screen.Search || app.desk) && cur !is Screen.NowPlaying
@@ -433,15 +444,19 @@ internal fun Shell(app: AppState) {
     }
     Box(Modifier.fillMaxSize().onSizeChanged { shellWidth = with(dens) { it.width.toDp() } }) {
     Scaffold(
-        topBar = { if (showTop) Box(Modifier.clipToBounds().layout { m, c ->
+        // the bar slides away under the status bar's strip, which stays: the page never runs under the clock
+        topBar = { if (showTop) Column {
+          Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars))
+          Box(Modifier.clipToBounds().layout { m, c ->
             val p = m.measure(c)
             topScroll.state.heightOffsetLimit = -p.height.toFloat()
             // a bar that just got shorter (its tabs gone) can still carry the old, larger offset
             val h = (p.height + topScroll.state.heightOffset.roundToInt()).coerceIn(0, p.height)
             layout(p.width, h) { p.place(0, h - p.height) }
-        }) { TopBar(app, if (deskBar) deskMenu else if (railCollapsed) unfold else null, page = cur, depth = depth, tabs = !railShown) } },
+          }) { TopBar(app, if (deskBar) deskMenu else if (railCollapsed) unfold else null, page = cur, depth = depth, tabs = !railShown) }
+        } },
         bottomBar = {
-            Column {
+            Column(Modifier.onSizeChanged { room.height = with(dens) { it.height.toDp() } }) {
                 // the mini player rises from the bottom edge and sinks back into it (phones, tablets, TVs;
                 // the desktop has a floating one with the picture, below)
                 AnimatedVisibility(
@@ -465,7 +480,19 @@ internal fun Shell(app: AppState) {
         },
         snackbarHost = { SnackbarHost(app.snackbar) },
     ) { pad ->
-        Row(Modifier.fillMaxSize().padding(pad).let { if (autoHide && cur !is Screen.Shorts) it.nestedScroll(navScroll).nestedScroll(topScroll.nestedScrollConnection) else it }) {
+        // the page runs to the bottom edge, under the bar; Shorts keeps above it, its video up to the top edge
+        val shorts = cur is Screen.Shorts
+        // Now playing paints its own colour to both edges and keeps its controls clear by itself
+        val songPage = cur is Screen.NowPlaying
+        val inside = remember(pad, shorts, songPage) {
+            when {
+                shorts -> androidx.compose.foundation.layout.PaddingValues(bottom = pad.calculateBottomPadding())
+                songPage -> androidx.compose.foundation.layout.PaddingValues(0.dp)
+                else -> NoBottom(pad)
+            }
+        }
+        CompositionLocalProvider(LocalBottomRoom provides if (shorts) null else room) {
+        Row(Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside).let { if (autoHide && cur !is Screen.Shorts) it.nestedScroll(navScroll).nestedScroll(topScroll.nestedScrollConnection) else it }) {
             // tablets: the side rail steps aside while watching, so the video gets the room
             if (guideShown) DeskGuide(app, cur, root, tabs(app, phone = false))
             else if (railShown) AnimatedVisibility(navShown || !autoHide, enter = expandHorizontally(), exit = shrinkHorizontally()) {
@@ -592,12 +619,13 @@ internal fun Shell(app: AppState) {
                 // the plain one: inside a Box that sits in a Column, the Column version would be picked
                 androidx.compose.animation.AnimatedVisibility(
                     floating && app.playback.video != null && cur !is Screen.Watch && cur !is Screen.Shorts && cur !is Screen.NowPlaying,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).offset { IntOffset(floatAt.x.roundToInt(), floatAt.y.roundToInt()) },
+                    modifier = Modifier.align(Alignment.BottomEnd).bottomRoom().padding(16.dp).offset { IntOffset(floatAt.x.roundToInt(), floatAt.y.roundToInt()) },
                     enter = fadeIn(tween(Motion.MEDIUM)) + scaleIn(tween(Motion.MEDIUM, easing = Motion.emphasizedIn), initialScale = 0.9f),
                     exit = fadeOut(tween(Motion.SHORT)) + scaleOut(tween(Motion.SHORT), targetScale = 0.9f),
                 ) { FloatingPlayer(app, moveFloat, if (app.platform.touch) settleFloat else null, floatDocked, undockFloat) }
               }
             }
+        }
         }
     }
     if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = barPx)
@@ -681,7 +709,8 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     val capsule = if (c.background.luminance() < 0.5f) Color(0xFF26272E) else Color.White
     Column(if (m3) Modifier.fillMaxWidth().background(c.surfaceContainer).windowInsetsPadding(NavigationBarDefaults.windowInsets)
         // Liminal 3.4: a capsule floating a little above the bottom edge, inset from the sides; the page's colour round it
-        else Modifier.fillMaxWidth().background(c.background).windowInsetsPadding(NavigationBarDefaults.windowInsets)
+        // edge to edge: nothing behind the capsule, the page shows around it
+        else Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)
             .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp)) {
         CompositionLocalProvider(LocalM3Bar provides m3) {
         Box(
@@ -691,6 +720,8 @@ private fun PhoneBar(app: AppState, root: Screen?) {
                 .shadow(10.dp, Round(50), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
                 .clip(Round(50)).background(capsule)
                 .border(0.5.dp, c.outlineVariant.copy(alpha = 0.7f), Round(50))
+                // a tap between the tabs stays on the bar, not on the video under it
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(4.dp),
         ) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again

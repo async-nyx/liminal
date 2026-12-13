@@ -320,7 +320,7 @@ fun TopicPicker(app: AppState, editing: Boolean = false, done: () -> Unit) {
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).bottomRoom().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val profile = app.store.settings.state.collectAsState().value.profile

@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import app.tubehaus.perf.Perf
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.border
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,16 +77,23 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
     val f = remember { Animatable(if (expanded) 0f else 1f) }
     var held by remember { mutableStateOf(false) }
     val settle = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.9f, stiffness = 420f)
-    LaunchedEffect(expanded) { if (!held) f.animateTo(if (expanded) 0f else 1f, settle) }
+    // a release already on its way there keeps going, with the finger's speed
+    LaunchedEffect(expanded) {
+        val to = if (expanded) 0f else 1f
+        if (!held && !(f.isRunning && f.targetValue == to)) f.animateTo(to, settle)
+    }
+    // the recorder measures the frames of this movement on their own (emits only when it starts and ends)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { f.value > 0.005f && f.value < 0.995f }.collect { Perf.sheetMoving = it }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Perf.sheetMoving = false } }
     // the mini player swiped sideways
     val swipe = remember(v.id) { Animatable(0f) }
     val list = remember(v.id) { listState() }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val d = androidx.compose.ui.platform.LocalDensity.current
-    // the app's root already keeps clear of the status bar (safe drawing padding) except in full screen:
-    // counting it again here left a band as tall as the status bar above the video (#84)
-    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(d)
-    val top = if (app.fullscreen) statusTop else 0
+    // edge to edge: the sheet's background runs under the status bar, the video starts below it
+    val top = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(d)
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(d)
     val full by remember { androidx.compose.runtime.derivedStateOf { f.value < 0.02f } }
     val mini by remember { androidx.compose.runtime.derivedStateOf { f.value > 0.98f } }
@@ -152,11 +161,12 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
                     if (sideways == true) {
                         sx += step.x
                         val to = sx
-                        scope.launch { swipe.snapTo(to) }
+                        // at once, so the frame being drawn has the finger's newest place
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { swipe.snapTo(to) }
                     } else {
                         at = (at + step.y / range).coerceIn(0f, 1f)
                         val to = at
-                        scope.launch { f.snapTo(to) }
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { f.snapTo(to) }
                     }
                 },
                 onDragCancel = { if (sideways == true) scope.launch { swipe.animateTo(0f) } else land(0f, at) },
@@ -189,8 +199,17 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
             if (LocalLook.current == 3) Backdrop(v.thumb, Modifier.fillMaxWidth().height(560.dp))
         }
         // what is under the video: comes along down and fades out early
-        if (!mini) Box(
-            Modifier.fillMaxSize().padding(top = with(d) { (top + videoH).toDp() })
+        // Folded away it stays composed but isn't drawn or touched: composing the whole page again at the
+        // start of each pull from the mini player dropped frames right under the finger. Only the page that
+        // was on screen, once loaded: a video that starts while folded (the next one) composes nothing and
+        // asks for nothing until it is opened, and short of memory the kept page goes.
+        var opened by remember(app.memoryTrims) { mutableStateOf<String?>(null) }
+        if (!mini) androidx.compose.runtime.SideEffect { opened = v.id }
+        if (!mini || (opened == v.id && pb.details != null)) Box(
+            Modifier.fillMaxSize().layout { m, c ->
+                val p = m.measure(c)
+                layout(p.width, p.height) { if (!mini) p.place(0, 0) }
+            }.padding(top = with(d) { (top + videoH).toDp() })
                 .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
         ) { PhoneBody(app, v, list) }
         // the video: its size and place for this frame, worked out while laying out (nothing recomposes)

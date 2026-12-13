@@ -191,9 +191,13 @@ data class PlayerState(
     val muted: Boolean = false,
     /** why nothing can be heard while the picture plays (the desktop player finds out); null: all is well */
     val soundIssue: String? = null,
+    /** false while a video just loaded has no picture on screen yet (iOS; elsewhere always true) */
+    val firstFrame: Boolean = true,
 )
 
 data class PlayOptions(
+    /** the picture shown until the video's first frame is on screen (iOS); "" none */
+    val poster: String = "",
     val startMs: Long = 0,
     val maxHeight: Int = 1080,
     val autoplay: Boolean = true,

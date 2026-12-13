@@ -97,8 +97,10 @@ fun Video.details(app: AppState, calm: Boolean): String =
 fun channelAvatar(app: AppState, channelId: String, given: String): String {
     if (given.isNotEmpty() || channelId.isEmpty()) return given
     app.store.lib.value.subs[channelId]?.thumb?.takeIf { it.isNotEmpty() }?.let { return it }
-    val known = app.store.avatars.state.collectAsState().value[channelId]
-    if (known != null) return known
+    // this channel's entry only: reading the whole map redrew every card each time any picture arrived
+    val all = app.store.avatars.state.collectAsState()
+    val known by remember(channelId) { androidx.compose.runtime.derivedStateOf { all.value[channelId] } }
+    known?.let { return it }
     LaunchedEffect(channelId) { ChannelAvatars.fetch(app, channelId) }
     return ""
 }
@@ -113,6 +115,8 @@ private object ChannelAvatars {
         asking[id] = true
         Perf.count("avatar fetch")
         try {
+            // a whole channel page just for its picture: never while a video is on its way
+            kotlinx.coroutines.withTimeoutOrNull(10_000) { while (app.playback.opening) kotlinx.coroutines.delay(250) }
             val url = gate.withPermit { YouTube.channel(id).avatar }
             if (url.isNotEmpty()) app.store.avatars.update { m -> (if (m.size > 3000) m.entries.drop(500).associate { it.key to it.value } else m) + (id to url) }
         } catch (e: CancellationException) {

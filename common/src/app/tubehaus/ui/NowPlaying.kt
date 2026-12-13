@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.sp
@@ -236,7 +237,7 @@ fun NowPlayingScreen(app: AppState) {
         }) {
         val tone = rememberCoverTone(s)
         NowBackdrop(tone)
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val wide = maxWidth > 760.dp
             androidx.compose.runtime.SideEffect { wideNow = wide }
             val viewH = maxHeight

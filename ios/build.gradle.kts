@@ -21,6 +21,8 @@ kotlin {
         it.binaries.framework {
             baseName = "LiminalKit"
             isStatic = true
+            // CI: print how long each compiler phase takes (the release link is nearly all of a build)
+            if (providers.gradleProperty("liminal.profilePhases").isPresent) freeCompilerArgs += "-Xprofile-phases"
         }
     }
     compilerOptions {

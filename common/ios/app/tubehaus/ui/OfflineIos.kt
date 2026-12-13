@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import app.tubehaus.perf.Perf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,8 @@ class Offline(private val app: AppState) {
     /** where each finished task put its .movpkg (relative to the app's home folder) */
     private val places = HashMap<String, String>()
     private val heights = HashMap<String, Int>()
+    /** when each download began, for the recorder's speed figure */
+    private val began = HashMap<String, Long>()
     /** for a second try from lists made here (OfflineBridge): the stream and the height asked for */
     private val streams = HashMap<String, Stream>()
     private val asked = HashMap<String, Int>()
@@ -145,6 +148,7 @@ class Offline(private val app: AppState) {
         val task = session.assetDownloadTaskWithURLAsset(asset, assetTitle = title, assetArtworkData = null, options = options)
             ?: error(tr("This video can't be downloaded"))
         task.taskDescription = id
+        began[id] = Sys.nowMs()
         tasks[id] = task
         task.resume()
     }
@@ -232,6 +236,10 @@ class Offline(private val app: AppState) {
                     Sys.nowMs() / 1000)))
             }
             app.toast(tr("Saved for offline: {t}").replace("{t}", v.title))
+            began[id]?.let { at ->
+                val sec = (Sys.nowMs() - at).coerceAtLeast(1) / 1000.0
+                Perf.note("download ${id.take(4)}: ${size shr 20} MB in ${sec.toInt()} s = ${(size * 8 / sec / 100_000).toInt() / 10.0} Mbit/s")
+            }
         } else if (error != null && error.code != -999L) {      // -999: cancelled
             rel?.let { NSFileManager.defaultManager.removeItemAtPath(absolute(it), error = null) }
             app.toast(tr("Couldn't download: {e}").replace("{e}", error.localizedDescription))

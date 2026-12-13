@@ -1,0 +1,88 @@
+# Liminal Native: Phase 3.5 report (performance)
+
+Status: **Native Release Gate RED.** The changes below compile for iosArm64 and pass the security tests.
+**None has been measured on the iPhone yet.** Nothing here claims an improvement.
+
+## Reported on the iPhone 14 (3.4 diagnostics build, E on, B on, P off)
+
+Scrolling better but not smooth; opening a video stutters and takes long to play; mini player still
+hitches; footprint 650-690 MB; a GC pause up to 20 ms; one main-thread stall of 130 ms.
+
+## Found in the code
+
+| # | Finding | Change |
+|---|---|---|
+| 1 | One JavaScript context served everything, so a video's streams queued behind watch pages, comments and whole channel pages fetched for avatars (57-139 per session) | Second context and thread for `stream` (switch L); avatar fetches wait while a video opens (10 s at most) |
+| 2 | The HLS master list was fetched a second time while AVPlayer was starting | The quality menu's copy waits for the first picture |
+| 3 | The poster left as soon as the streams arrived, before AVPlayer had a picture: a black box | The poster stays until `AVPlayerLayer.readyForDisplay` |
+| 4 | The player was read every 250 ms, also with no video; a resume point could be applied 250 ms late | 30 ms while starting, 250 ms playing, 500 ms paused or in the background, none when closed |
+| 5 | The page under the video was composed from nothing at the start of every pull from the mini player | It stays composed, not drawn |
+| 6 | Drag steps of the sheet were dispatched, not applied at once; the release animation could be restarted | Applied at once; a running release keeps going |
+| 7 | Each avatar that arrived recomposed every card | A card reads its own channel only |
+| 8 | Kotlin/Native's default GC marks with the threads stopped | `kotlin.native.binary.gc=cms` (experimental in Kotlin 2.2) |
+
+The image memory cache is not the cause of the footprint: Coil on iOS caps it at 128 MB (25 % of a fixed
+512 MB). What the footprint is made of is now measured on the phone instead of guessed.
+
+Also found in the pre-build review and fixed:
+
+- An engine call that was cancelled midway (a card with an avatar fetch scrolled off) had already taken
+  the queued requests of other calls in the same context; those calls then waited until they timed out,
+  and the cancelled call's result stayed in the context. Engine calls now run to their end
+  (`NonCancellable`); the caller is still cancelled afterwards. This was there before Phase 3.5.
+- The page kept composed under the mini player is only the one that was on screen, once loaded. A video
+  that starts while folded composes nothing; a memory warning drops the kept page.
+- The recorder walked the address space each second while its dialog was open. It now does so once per
+  opening, and every 10 s off the main thread while recording.
+
+## The second engine context
+
+- **Created** on the first `stream` call. **Dropped** (`Engine.trim`) on a memory warning (both contexts,
+  only those with no call inside), and on going to the background with nothing playing (the video's only,
+  kept if it holds the TV path's prepared player script, which takes seconds to make).
+- **Security:** the same loader (bundled file, pinned SHA-256), the same `answer()` with `BridgePolicy` for
+  every request, no native object in either context. A static test checks there is one way to make one.
+- **Shared state:** the visitor identity is behind its own mutex; Backoff's cool-down is shared on purpose;
+  the diagnostic log may lose a line when two threads write at once. Neither lane's lock is held across a
+  request or while taking another lock.
+- **Cost, expected and not yet measured:** some MB of JavaScript heap (the "JavaScript" figure in the
+  recorder), one more load of engine.js per session and after a drop (span `engine.load`), one more
+  thread. An idle context has no timers, so no CPU. Two interpreters can now run at once: a higher CPU
+  peak for the same work. Switch L compares.
+
+## Rolling back the concurrent GC
+
+`cms` is experimental in Kotlin 2.2. Roll back on a crash that the 3.4 build doesn't have, a footprint
+clearly higher than without it, or no shorter pauses.
+
+1. At once: install the kept 3.4 diagnostics IPA (f39c5e53) over the app. Data stays.
+2. Then run the workflow with **concurrent_gc** unticked (`kotlin.native.binary.gc=pmcs`); to make that
+   the default, remove the line from `gradle.properties`. `build-config.txt` in the artifact says which
+   collector a build has.
+
+## Edge to edge (iOS)
+
+The iOS root padded the whole app by the safe area and painted the strips: the bands at the top and bottom.
+Now it keeps only the sides and the keyboard clear.
+
+- Top: the status bar's strip is part of the top bar; the bar slides away under it.
+- Bottom: the Scaffold's bottom padding is gone. Lists add the bar's height to their content padding,
+  read while laying out (`ui/EdgeToEdge.kt`); the floating capsule has nothing behind it.
+- Video sheet, Now Playing, Welcome and language screens keep their own content clear.
+- Full screen is unchanged; the status bar and home indicator are not hidden; no blur was added.
+- Not checked: the home indicator's inset (the desktop playground has none), landscape and the keyboard.
+  These need the phone.
+
+## CI build time
+
+Run 49123073899: the IPA job took 41 min, of which `linkReleaseFrameworkIosArm64` took 39. The workflow
+now passes `-Pliminal.profilePhases=true`, so the next log shows which compiler phase costs it.
+
+## Open
+
+- Measure on the iPhone: opening timeline, scroll, mini player, memory by owner, GC.
+- Stutter the display link can't see (render server, GPU): not covered by this recorder.
+- Footprint reduction, after the breakdown.
+- Offline download speed: AVAssetDownloadURLSession schedules the transfer; measured first.
+- Restoring the screen and scroll position after iOS ends the app in the background.
+- Battery and temperature over 1-2 hours.

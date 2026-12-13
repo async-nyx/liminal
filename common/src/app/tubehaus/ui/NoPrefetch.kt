@@ -65,7 +65,7 @@ fun LazyColumn(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     content: LazyListScope.() -> Unit,
-) = androidx.compose.foundation.lazy.LazyColumn(modifier, state, contentPadding, reverseLayout, verticalArrangement,
+) = androidx.compose.foundation.lazy.LazyColumn(modifier, state, contentPadding.roomed(), reverseLayout, verticalArrangement,
     horizontalAlignment, flingBehavior, userScrollEnabled, content = content)
 
 @Composable
@@ -94,7 +94,7 @@ fun LazyVerticalGrid(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     content: LazyGridScope.() -> Unit,
-) = androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns, modifier, state, contentPadding, reverseLayout,
+) = androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns, modifier, state, contentPadding.roomed(), reverseLayout,
     verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
 
 @Composable

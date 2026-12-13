@@ -59,6 +59,15 @@ class StaticChecksTest {
         assertFalse("Engine.update" in m || "TubePatch.update" in m || "writeFolderNote" in m)
     }
 
+    /** Phase 3.5: two engine lanes, one way to make a context, so both get the pinned script and nothing else */
+    @Test fun everyEngineContextIsMadeByTheCheckedLoader() {
+        val e = read("common/ios/app/tubehaus/engine/Engine.kt")
+        assertEquals(1, Regex("""JSContext\(\)""").findAll(e).count(), "a second way to make a JavaScript context")
+        assertEquals(1, Regex("""lane\.ctx = it""").findAll(e).count())
+        assertTrue("lane.ctx ?: load()" in e)
+        assertFalse("setObject" in e || "objectForKeyedSubscript" in e, "a native object was put into the engine's context")
+    }
+
     @Test fun everyEngineRequestGoesThroughTheBridgePolicy_F03() {
         val e = read("common/ios/app/tubehaus/engine/Engine.kt")
         assertTrue("BridgePolicy.check(" in e)

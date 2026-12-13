@@ -30,6 +30,14 @@ import app.tubehaus.engine.Sys
 import app.tubehaus.perf.Perf
 import kotlinx.coroutines.delay
 
+/** what the app's memory is made of, as far as it can be told from inside (on demand: it walks the address space) */
+private fun memoryNow(): String {
+    val images = runCatching {
+        coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache?.let { "images ${it.size shr 20}/${it.maxSize shr 20} MB" }
+    }.getOrNull().orEmpty()
+    return listOf(app.tubehaus.perf.PerfProbe.memory(), images).filter { it.isNotEmpty() }.joinToString(" · ")
+}
+
 /** counts a recomposition of the composable it is in, while the performance recorder records (test builds) */
 @Composable
 internal fun PerfCount(name: String) {
@@ -49,6 +57,7 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
     var engineThread by remember { mutableStateOf(Perf.Fix.engineThread) }
     var songBlur by remember { mutableStateOf(Perf.Fix.songBlur) }
     var parallel by remember { mutableStateOf(Perf.Fix.parallelRendering) }
+    var playLane by remember { mutableStateOf(Perf.Fix.playLane) }
     LaunchedEffect(recording) { while (recording) { delay(1000); tick++ } }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     CompactDialog(
@@ -80,17 +89,22 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
                 Toggle("Parallel rendering", "P. Compose draws its GPU work off the main thread. Takes effect after closing and reopening Liminal", parallel) {
                     parallel = it; Perf.Fix.parallelRendering = it; Perf.saveFlags()
                 }
+                Toggle("Own engine for the video", "L. Off: the streams wait behind every other engine call, as before", playLane) {
+                    playLane = it; Perf.Fix.playLane = it; Perf.saveFlags()
+                }
                 Spacer(Modifier.height(8.dp))
-                val text = remember(tick, recording) { Perf.summary() }
+                // memory is walked once per opening, not each second: the summary refreshes on the main thread
+                val memory = remember(recording) { memoryNow() }
+                val text = remember(tick, recording) { Perf.summary(memory) }
                 Text(text, fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
             }
         },
         confirmButton = { DialogButton(onClick = close) { Text("Close") } },
         dismissButton = {
-            DialogButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(Perf.summary())); app.toast("Copied") }) { Text("Copy") }
+            DialogButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(Perf.summary(memoryNow()))); app.toast("Copied") }) { Text("Copy") }
             DialogButton(onClick = {
                 val name = "liminal-perf-" + Sys.nowMs() + ".json"
-                app.platform.saveFile(name, "application/json", Perf.json(VERSION).encodeToByteArray()) { ok -> if (ok) app.toast("Saved") }
+                app.platform.saveFile(name, "application/json", Perf.json(VERSION, memoryNow()).encodeToByteArray()) { ok -> if (ok) app.toast("Saved") }
             }) { Text("Export") }
         },
     )

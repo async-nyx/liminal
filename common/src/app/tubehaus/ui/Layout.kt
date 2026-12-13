@@ -217,7 +217,7 @@ fun ListHeader(
         // as YouTube's website: a tall card with the cover's colours, soft, behind the cover and the words
         Box(Modifier.fillMaxSize().clip(Round(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
             Backdrop(cover.ifEmpty { null }, Modifier.matchParentSize())
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).bottomRoom().padding(24.dp)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Round(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                     if (cover.isNotEmpty()) Img(cover, Modifier.fillMaxSize())
                     else Icon(Sym.PlaylistPlay.outline, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

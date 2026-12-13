@@ -36,6 +36,15 @@ Results are grouped by **screen + full screen + playing + switches**, for exampl
 | **B** Blur behind song covers | The blurred copy behind a song's square cover in lists | Plain grey (as on weak TVs) |
 | **P** Parallel rendering | Compose Multiplatform encodes the GPU work off the main thread. Applies after closing and reopening the app. | Compose's default |
 
+| **L** Own engine for the video (3.5) | The streams are asked in a second JavaScript context with its own thread | They wait behind every other engine call |
+
+Phase 3.5 also adds to the summary: **opening a video** (milliseconds from the tap to the first UI frame,
+streams, details, AVPlayer load, ready, first picture, playing), the five **longest stalls** with what the
+main thread was in, **memory by owner** (Kotlin, JavaScript, GPU, IOSurface, malloc, images), AVPlayer's
+access log and offline download speed. Frames are grouped apart while a video is on its way (`+open`) and
+while the sheet between the page and the mini player moves (`+sheet`). WebKit's and the media server's
+memory are other processes and are not in these figures.
+
 The switches are saved in the app's data folder (`perf-flags.txt`) and only exist in test builds.
 
 ## Test script (iPhone 14)

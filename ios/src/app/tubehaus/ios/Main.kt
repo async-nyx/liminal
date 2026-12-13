@@ -5,6 +5,10 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -31,6 +35,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.ComposeUIViewController
 import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
 import app.tubehaus.data.Store
+import app.tubehaus.engine.Engine
 import app.tubehaus.patch.TubePatch
 import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
@@ -65,13 +70,21 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     MediaControls(state).start()
     val center = NSNotificationCenter.defaultCenter
     // written to disk before iOS may end the app; synced when it comes back
-    center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ -> state.store.flush() }
+    center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
+        state.store.flush()
+        Perf.mark("background")
+        // Phase 3.5: nothing playing, so the video's engine can go until the next video
+        if (!platform.player.state.value.playing) Engine.trim(warning = false)
+    }
     center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.sync.refreshSoon()
+        Perf.mark("foreground")
     }
     // Liminal 3.4: short of memory: the kept lists and pictures go (the open page and the player stay)
     center.addObserverForName(UIApplicationDidReceiveMemoryWarningNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.onMemoryPressure()
+        Engine.trim(warning = true)
+        Perf.note("memory warning")
     }
     // Liminal (F-01, F-02, F-05): the built-in, pinned engine and patch only; nothing is fetched or
     // read from the Files folder, at start or when the app comes back
@@ -109,8 +122,9 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
         val settings by state.store.settings.state.collectAsState()
         // Liminal (S-01): background play and PiP on leave follow Settings
         LaunchedEffect(settings.backgroundPlay, settings.pipOnLeave) { platform.player.setLeave(settings.backgroundPlay, settings.pipOnLeave) }
-        // outside full screen the app stays clear of the status bar and the home indicator;
-        // the strip behind them takes the theme's background
+        // Phase 3.5, edge to edge: the app fills the screen. The pages keep their own text and buttons off the
+        // status bar and the home indicator (ui/EdgeToEdge.kt); here only the sides (a phone on its side) and
+        // the keyboard are kept clear
         val dark = when (settings.dark) { 1 -> false; 2, 3 -> true; else -> isSystemInDarkTheme() }
         // Liminal 3.4: the page's own colours (ui/Theme.kt), so the strips don't show as bands
         val edge = if (dark) Color(0xFF17161C) else Color(0xFFFBFAF7)
@@ -120,7 +134,9 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
         var focused by remember { mutableStateOf(false) }
         LaunchedEffect(focused) { if (!focused) runCatching { keys.requestFocus() } }
         Box(
-            Modifier.fillMaxSize().background(edge).let { if (state.fullscreen) it else it.windowInsetsPadding(WindowInsets.safeDrawing) }
+            Modifier.fillMaxSize().background(edge).let {
+                if (state.fullscreen) it else it.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).union(WindowInsets.ime))
+            }
                 .focusRequester(keys).onFocusChanged { focused = it.hasFocus }.focusable().onKeyEvent { keyboard(state, it) }
         ) {
             App(state)

@@ -10,4 +10,5 @@ object PerfProbe {
     fun device(): String = "desktop"
     fun start() {}
     fun stop() {}
+    fun memory(): String = ""
 }

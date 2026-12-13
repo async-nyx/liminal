@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import app.tubehaus.rec.Learn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -141,6 +142,7 @@ fun SearchScreen(app: AppState, initial: String) {
         // a computer types into the top bar's box (DeskSearchBox); this page shows what it found
         if (!bottom && !app.desk) SearchBox()
         // the suggestions or the results; with the box at the bottom it sits under them
+        CompositionLocalProvider(LocalBottomRoom provides if (bottom) null else LocalBottomRoom.current) {
         Column(Modifier.weight(1f).fillMaxWidth()) {
         // recent searches: all of them in an empty box, the ones that match above the suggestions while typing
         val recent = prefs.recentSearches.filter { text.isBlank() || (it.startsWith(text.trim(), true) && !it.equals(text.trim(), true)) }
@@ -260,7 +262,8 @@ fun SearchScreen(app: AppState, initial: String) {
             )
         }
         }
-        if (bottom) SearchBox(Modifier.imePadding())
+        }
+        if (bottom) SearchBox(Modifier.imePadding().bottomRoom())
     }
 }
 

@@ -282,7 +282,11 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
      * the kept searches and channel tabs and the pictures held in memory (they come back from the disk cache).
      * The page on screen and the video playing are not touched.
      */
+    /** how many times memory ran short: what is only kept to be quick is let go on each (WatchSheet) */
+    var memoryTrims by mutableStateOf(0)
+        private set
     fun onMemoryPressure() {
+        memoryTrims++
         ListCache.trim()
         searchMemos.clear()
         keptPages.clear()

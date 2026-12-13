@@ -218,7 +218,7 @@ private fun SettingsHome(app: AppState, start: String?) {
             jump = null
         }
         if (wide) Row(Modifier.widthIn(max = 1080.dp).fillMaxSize().padding(horizontal = 24.dp)) {
-            Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 24.dp)) {
+            Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).bottomRoom().padding(top = 16.dp, bottom = 24.dp)) {
                 Text(tr("Settings"), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp,
                     modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 14.dp))
                 SearchField(q, { q = it }, tr("Search settings..."), Modifier.padding(bottom = 12.dp))
@@ -382,7 +382,7 @@ private fun LanguageRow(lang: String, pick: (String) -> Unit) {
     Box {
         Seg(tr("Language"), if (other != null) "more" else cur, opts) { k -> if (k == "more") more = true else pick(k) }
         // anchored under the right end of the row, where "More" is
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp)) {
+        Box(Modifier.align(Alignment.BottomEnd).bottomRoom().padding(end = 16.dp)) {
             androidx.compose.material3.DropdownMenu(
                 more, { more = false },
                 modifier = Modifier.width(220.dp).heightIn(max = 360.dp),

@@ -17,6 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import platform.AVFoundation.AVPlayerItemAccessLogEvent
+import platform.AVFoundation.accessLog
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -172,13 +178,27 @@ class IosPlayer : VideoPlayer {
         observe()
         // AVPlayer would pick the audio track in the device's language (an auto-dub in Dutch, say) over the original
         av.appliesMediaSelectionCriteriaAutomatically = false
-        scope.launch {
+    }
+
+    private var ticker: Job? = null
+    /** reads AVPlayer while there is something to read; nothing wakes up once the video is closed */
+    private fun startTicking() {
+        ticker?.cancel()
+        ticker = scope.launch {
             while (true) {
                 app.tubehaus.perf.Perf.span("player.tick") { tick() }
-                delay(250)
+                delay(pace())
             }
         }
     }
+
+    /** fast until the picture is there (the resume point and the poster wait on it), slow when little can change */
+    private fun pace(): Long = when {
+        !st.value.firstFrame || startAt >= 0 -> if (st.value.error == null && !background) 30L else 500L
+        st.value.playing && !background -> 250L
+        else -> 500L
+    }
+    private var background = false
 
     // Liminal (S-01): background play without picture in picture, and audio interruptions
 
@@ -211,6 +231,7 @@ class IosPlayer : VideoPlayer {
 
     /** the app went to the background (QA1668: a player still shown in a layer is paused by iOS) */
     private fun left() {
+        background = true
         when (PlaybackPolicy.onLeave(st.value.playing, backgroundPlay, pipOnLeave, picture.pipPossible())) {
             PlaybackPolicy.Leave.AUDIO_ONLY -> {
                 picture.detach()
@@ -223,6 +244,7 @@ class IosPlayer : VideoPlayer {
     }
 
     private fun back() {
+        background = false
         if (detached) { picture.attach(av); detached = false }
     }
 
@@ -244,6 +266,7 @@ class IosPlayer : VideoPlayer {
 
     private fun tick() {
         val item = av.currentItem ?: return
+        if (!st.value.firstFrame && item.status == AVPlayerItemStatusReadyToPlay) stream?.let { app.tubehaus.perf.Perf.openStep(it.id, "ready") }
         if (startAt >= 0 && item.status == AVPlayerItemStatusReadyToPlay) {
             if (startAt > 0) av.seekToTime(CMTimeMake(startAt, 1000))
             startAt = -1
@@ -268,6 +291,11 @@ class IosPlayer : VideoPlayer {
             av.playImmediatelyAtRate(opts.speed)
         }
         val itemFailed = item.status == AVPlayerItemStatusFailed
+        // the picture is on screen; or, with no layer showing it, the clock has run past where it started
+        val shown = st.value.firstFrame || (startAt < 0 && item.status == AVPlayerItemStatusReadyToPlay &&
+            (picture.ready() || (playing && pos * 1000 > opts.startMs + 500)))
+        if (shown && !st.value.firstFrame) stream?.let { app.tubehaus.perf.Perf.openStep(it.id, "picture") }
+        if (playing) stream?.let { app.tubehaus.perf.Perf.openStep(it.id, "playing") }
         if (itemFailed && fallback == Fallback.NONE) fallBack(maxOf(st.value.positionMs, startAt))
         // while the lists are being made, the failure isn't one yet (Playback would start the video over)
         val failed = itemFailed && fallback != Fallback.TRYING
@@ -279,6 +307,7 @@ class IosPlayer : VideoPlayer {
                 durationMs = (dur * 1000).toLong().takeIf { d -> d > 0 } ?: it.durationMs,
                 ended = ended && !opts.loop,
                 error = if (failed) item.error?.localizedDescription ?: "Playback failed" else null,
+                firstFrame = shown,
             )
         }
     }
@@ -360,16 +389,31 @@ class IosPlayer : VideoPlayer {
         audioPicked = false
         startAt = o.startMs
         st.value = PlayerState(videoId = s.id, buffering = true, positionMs = o.startMs, durationMs = s.lengthSec * 1000L,
-            speed = o.speed, captions = o.captions)
+            speed = o.speed, captions = o.captions, firstFrame = false)
+        app.tubehaus.perf.Perf.openStep(s.id, "load")
+        startTicking()
         if (o.autoplay) av.playImmediatelyAtRate(o.speed) else av.pause()
         // the qualities on offer, from the HLS master list
         heightsJob?.cancel()
         heightsJob = scope.launch {
+            // AVPlayer fetches the same list to start: the quality menu's copy waits for the picture
+            withTimeoutOrNull(8_000) { st.first { it.firstFrame } }
             val text = runCatching { Net.get(hls) }.getOrNull() ?: return@launch
             st.update { it.copy(heights = heights(text)) }
+            delay(8_000)
+            accessNote()
         }
         val translate = if (o.captions != null && o.captionLang != null && o.captions.lang.substringBefore('-') != o.captionLang) o.captionLang else null
         captions(o.captions, translate)
+    }
+
+    /** AVPlayer's own account of this item, for the recorder: how long it took to start, the bandwidth, the stalls */
+    private fun accessNote() {
+        if (!app.tubehaus.perf.Perf.recording) return
+        val e = av.currentItem?.accessLog()?.events?.lastOrNull() as? AVPlayerItemAccessLogEvent ?: return
+        fun mbit(v: Double) = (v / 100_000).toInt() / 10.0
+        app.tubehaus.perf.Perf.note("player ${stream?.id?.take(4)}: start ${(e.startupTime * 1000).toInt()} ms, link ${mbit(e.observedBitrate)} Mbit/s, " +
+            "video ${mbit(e.indicatedBitrate)} Mbit/s, stalls ${e.numberOfStalls}, dropped ${e.numberOfDroppedVideoFrames}")
     }
 
     /** the original language's audio track (from the stream's formats), else the list's default */
@@ -445,6 +489,7 @@ class IosPlayer : VideoPlayer {
     }
 
     override fun stop() {
+        ticker?.cancel()
         av.pause()
         av.replaceCurrentItemWithPlayerItem(null)
         heightsJob?.cancel(); capsJob?.cancel(); fallbackJob?.cancel()
@@ -462,6 +507,9 @@ class IosPlayer : VideoPlayer {
         val s by st.collectAsState()
         BoxWithConstraints(modifier.background(Color.Black)) {
             UIKitView(factory = { PlayerHost(::hostMoved) }, modifier = Modifier.fillMaxSize())
+            // the poster stays until there is a picture: without it, a black box flashed between the two
+            if (!s.firstFrame && s.error == null && opts.poster.isNotEmpty())
+                AsyncImage(opts.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             val line = if (s.captions != null) cues.lastOrNull { s.positionMs >= it.start && s.positionMs < it.end }?.text else null
             // sized to the player like Android's (about 1/19 of its height): a fixed size was tiny on an iPad in full screen
             val (pct, bg, pos) = capStyle
@@ -528,6 +576,7 @@ private class PlayerView(player: AVPlayer) : UIView(frame = CGRectMake(0.0, 0.0,
         pip?.canStartPictureInPictureAutomaticallyFromInline = false
     }
 
+    fun ready(): Boolean = picture.readyForDisplay
     fun autoPip(on: Boolean) { pip?.canStartPictureInPictureAutomaticallyFromInline = on }
     fun pipPossible(): Boolean = pip?.pictureInPicturePossible == true
     /** the sound goes on in the background only with the picture taken off the player */

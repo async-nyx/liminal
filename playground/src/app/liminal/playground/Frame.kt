@@ -35,9 +35,10 @@ object Iphone14 {
 }
 
 /**
- * The app as on an iPhone 14: the same edge colour and safe-area padding as ios/src Main.kt, a status bar with
- * the notch drawn over the top, and the home indicator at the bottom. Only a frame: what is inside is the
- * real App(state) the iOS build compiles.
+ * The app as on an iPhone 14: a status bar with the notch over the top and the home indicator over the bottom,
+ * which the app runs under (edge to edge). A computer has no safe area to give Compose, so the top is padded
+ * here and the home indicator's 34 pt aren't simulated: the bar sits lower than on the phone. Only a frame:
+ * what is inside is the real App(state) the iOS build compiles.
  */
 @Composable
 fun PhoneFrame(state: AppState, systemDark: Boolean = isSystemInDarkTheme()) {
@@ -46,7 +47,7 @@ fun PhoneFrame(state: AppState, systemDark: Boolean = isSystemInDarkTheme()) {
     val edge = when { settings.dark == 3 -> Color.Black; dark -> Color(0xFF0F0F0F); else -> Color.White }
     val ink = if (dark) Color.White else Color.Black
     Box(Modifier.size(Iphone14.width, Iphone14.height).clip(RoundedCornerShape(47.dp)).background(edge)) {
-        Box(Modifier.fillMaxSize().padding(top = if (state.fullscreen) 0.dp else Iphone14.safeTop, bottom = if (state.fullscreen) 0.dp else Iphone14.safeBottom)) {
+        Box(Modifier.fillMaxSize().padding(top = if (state.fullscreen) 0.dp else Iphone14.safeTop)) {
             App(state)
         }
         if (!state.fullscreen) {
