@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import app.liminal.core.LiminalProject
+
 import app.tubehaus.engine.Diag
 import app.tubehaus.data.Store
 import app.tubehaus.engine.SponsorBlock
@@ -90,7 +92,7 @@ private fun cats(app: AppState) = listOfNotNull(
     Cat("home", Sym.Home, "Home page", "Continue watching, Shorts, your interests, its rows"),
     Cat("integrations", Sym.Extension, "Integrations", "SponsorBlock, DeArrow, dislikes"),
     Cat("wellbeing", Sym.Wellbeing, "Wellbeing", "Watch time and break reminders"),
-    Cat("data", Sym.Database, "Your data", "History, import and export, TubeHaus server"),
+    Cat("data", Sym.Database, "Your data", "History, import and export, Liminal server"),
     // the computer's own: only where TubeHaus has a tray icon (Windows)
     if (app.platform.hasTray) Cat("system", Sym.Tune, "System", if (app.platform.canAutostart) "Start with Windows, the tray, new video notifications" else "The tray, new video notifications")
     else if (app.platform.canStayOnTop) Cat("system", Sym.Tune, "System", "Always on top") else null,
@@ -357,6 +359,9 @@ private fun SettingsRows(
     val s by app.store.settings.state.collectAsState()
     fun set(f: (Settings) -> Settings) = app.store.settings.update(f)
     var dialog by remember { mutableStateOf<String?>(null) }
+    // Liminal: About → Licenses and source (ui/Licenses.kt)
+    var licenses by remember { mutableStateOf(false) }
+    if (licenses) LicensesDialog(app) { licenses = false }
     val heights = listOf(0, 2160, 1440, 1080, 720, 480, 360, 240, 144)
     fun hLabel(h: Int) = if (h == 0) tr("Best available") else "${h}p"
     val android = app.platform.name == "android"
@@ -378,7 +383,7 @@ private fun SettingsRows(
                 Seg(tr("When it's dark"), "${s.nightTheme}", listOf("2" to tr("Dark"), "3" to tr("Black (AMOLED)"))) { c -> set { it.copy(nightTheme = c.toInt()) } }
             }
             if (!app.platform.tv) r.row("display", tr("Design") + " look style layout cards") {
-                Seg(tr("Design"), "${when (s.look) { 0 -> 0; 4 -> 4; else -> 3 }}", listOf("3" to tr("TubeHaus 1.5"), "0" to tr("Classic"), "4" to "YouTube")) { c -> set { it.copy(look = c.toInt()) } }
+                Seg(tr("Design"), "${when (s.look) { 0 -> 0; 4 -> 4; else -> 3 }}", listOf("3" to tr("Liminal 1.5"), "0" to tr("Classic"), "4" to "YouTube")) { c -> set { it.copy(look = c.toInt()) } }
             }
             if (!app.platform.tv) r.row("display", tr("Corners") + " round rounded square shape radius") {
                 val steps = listOf("0" to tr("Square"), "50" to tr("Less round"), "100" to tr("Normal"), "150" to tr("Rounder"), "200" to tr("Round"))
@@ -443,11 +448,11 @@ private fun SettingsRows(
             }
         }
         r.row("display", tr("Logo in the top bar") + " logo") {
-            Toggle(tr("Logo in the top bar"), tr("The TubeHaus name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }
+            Toggle(tr("Logo in the top bar"), tr("The Liminal name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }
         }
         // the logo's opening animation covers the page, already loaded, for about two seconds
         r.row("display", tr("Opening animation") + " intro logo animation start splash") {
-            Toggle(tr("Opening animation"), tr("The TubeHaus logo for about two seconds when the app opens"), !s.noIntro) { b -> set { it.copy(noIntro = !b) } }
+            Toggle(tr("Opening animation"), tr("The Liminal logo for about two seconds when the app opens"), !s.noIntro) { b -> set { it.copy(noIntro = !b) } }
         }
         // ------------------------------------------------------------------ language
         r.row("language", tr("Language") + " language") { Choice(tr("Language"), LANGS.firstOrNull { it.first == s.lang }?.second ?: "English", LANGS) { c -> set { it.copy(lang = c) } } }
@@ -538,10 +543,10 @@ private fun SettingsRows(
             Toggle(tr("Video at a glance"), tr("A summary, key moments and chapters made on this device from the captions"), s.smart) { b -> set { it.copy(smart = b) } }
         }
         if (app.near.available) r.row("player", tr("Nearby devices") + " remote tv handoff wifi cast") {
-            Toggle(tr("Nearby devices"), tr("Find TubeHaus on your other devices on this Wi-Fi: carry on watching, send videos, use this as a remote"), s.nearby) { b -> set { it.copy(nearby = b) } }
+            Toggle(tr("Nearby devices"), tr("Find Liminal on your other devices on this Wi-Fi: carry on watching, send videos, use this as a remote"), s.nearby) { b -> set { it.copy(nearby = b) } }
         }
         if (app.serverCast.available && (app.platform.tv || s.nearby)) r.row("player", tr("Videos from every account") + " send to tv cast server accounts family") {
-            Toggle(tr("Videos from every account"), tr("Everyone with an account on your TubeHaus server can send videos to this device, not only this account"),
+            Toggle(tr("Videos from every account"), tr("Everyone with an account on your Liminal server can send videos to this device, not only this account"),
                 app.serverCast.fromAll) { b -> set { it.copy(castFromAll = b) } }
         }
         if (app.near.available && s.nearby) r.row("player", tr("Sync library") + " nearby devices wifi qr sync another device") {
@@ -575,7 +580,7 @@ private fun SettingsRows(
             Toggle(tr("Picture in picture when leaving the app"), tr("Off: leaving the app doesn't make the video a small window"), s.pipOnLeave) { b -> set { it.copy(pipOnLeave = b) } }
         }
         if (android && !app.platform.tv) r.row("player", tr("Keep playing after swiping the app away") + " background recent close") {
-            Toggle(tr("Keep playing after swiping the app away"), tr("Off: swiping TubeHaus away from recent apps stops the video and closes it"), s.playAfterSwipe) { b -> set { it.copy(playAfterSwipe = b) } }
+            Toggle(tr("Keep playing after swiping the app away"), tr("Off: swiping Liminal away from recent apps stops the video and closes it"), s.playAfterSwipe) { b -> set { it.copy(playAfterSwipe = b) } }
         }
         r.row("player", tr("Read further ahead") + " buffer") {
             Toggle(tr("Read further ahead"), tr("About 20 minutes of the video instead of 5, for fewer stops on a fast connection. Uses more memory") +
@@ -607,7 +612,7 @@ private fun SettingsRows(
                 Toggle(tr("Speed button"), tr("The speed: the mouse wheel over it changes it by 0.1x, a click puts it back to 1x"), s.btnSpeed) { b -> set { it.copy(btnSpeed = b) } }
             }
             if (pl.canScreenshot) r.row("player", tr("Screenshot button") + " screenshot capture picture frame button") {
-                Toggle(tr("Screenshot button"), tr(if (touch) "Saves the frame showing now in your gallery and copies it" else "Saves the frame showing now in Pictures › TubeHaus and copies it"), s.btnShot) { b -> set { it.copy(btnShot = b) } }
+                Toggle(tr("Screenshot button"), tr(if (touch) "Saves the frame showing now in your gallery and copies it" else "Saves the frame showing now in Pictures › Liminal and copies it"), s.btnShot) { b -> set { it.copy(btnShot = b) } }
             }
             if (pl.canPicture) r.row("player", tr("Picture button") + " filter brightness contrast saturation sharpness color button") {
                 Toggle(tr("Picture button"), tr("Brightness, contrast, colour and sharpness of the video"), s.btnPicture) { b -> set { it.copy(btnPicture = b) } }
@@ -674,7 +679,7 @@ private fun SettingsRows(
         r.row("focus", tr("Group feeds: last 30 days")) { Toggle(tr("Group feeds: last 30 days"), tr("A subscription group shows the last 30 days instead of 7"), s.groupDays >= 30) { b -> set { it.copy(groupDays = if (b) 30 else 7) } } }
         // a phone or tablet: by the bell, as there is no System section (no tray)
         if (app.platform.notifiesUploads) r.row("focus", tr("New video notifications") + " notification upload subscriptions alert") {
-            Toggle(tr("New video notifications"), tr("A notification when a channel you follow uploads, also while TubeHaus is closed"), s.uploadAlerts) { b -> set { it.copy(uploadAlerts = b) } }
+            Toggle(tr("New video notifications"), tr("A notification when a channel you follow uploads, also while Liminal is closed"), s.uploadAlerts) { b -> set { it.copy(uploadAlerts = b) } }
         }
         r.row("focus", tr("Hide the notification bell")) { Toggle(tr("Hide the notification bell"), tr("No count of new videos at the top"), s.bellOff) { b -> set { it.copy(bellOff = b) } } }
         r.row("focus", tr("Turn off the subscription feed")) { Toggle(tr("Turn off the subscription feed"), tr("Subscriptions shows your channels, not their new videos"), s.subsFeedOff) { b -> set { it.copy(subsFeedOff = b) } } }
@@ -727,7 +732,7 @@ private fun SettingsRows(
             }
         }
         r.row("home", tr("Continue watching on Home") + " resume continue left off") {
-            Toggle(tr("Continue watching on Home"), tr("Home starts with the video you stopped in the middle, even after TubeHaus was closed"), s.continueHome) { b -> set { it.copy(continueHome = b, resumeHidden = "") } }
+            Toggle(tr("Continue watching on Home"), tr("Home starts with the video you stopped in the middle, even after Liminal was closed"), s.continueHome) { b -> set { it.copy(continueHome = b, resumeHidden = "") } }
         }
         for ((k, label) in HOME_PARTS) {
             // the greeting is only on phones and tablets; a TV's Home has only the subscriptions' and the topics' rows (TvBrowse.kt)
@@ -741,8 +746,8 @@ private fun SettingsRows(
         }
         // ------------------------------------------------------------------ integrations
         r.group("integrations", "SponsorBlock")
-        if (app.platform.linkSettings) r.row("integrations", tr("Open YouTube links in TubeHaus") + " links youtube open") {
-            SItem(tr("Open YouTube links in TubeHaus"), tr("Android asks for this once: under \"Open by default\", turn on the YouTube addresses")) { app.platform.openLinkSettings() }
+        if (app.platform.linkSettings) r.row("integrations", tr("Open YouTube links in Liminal") + " links youtube open") {
+            SItem(tr("Open YouTube links in Liminal"), tr("Android asks for this once: under \"Open by default\", turn on the YouTube addresses")) { app.platform.openLinkSettings() }
         }
         r.row("integrations", "SponsorBlock sponsor skip") {
             Column {
@@ -853,39 +858,39 @@ private fun SettingsRows(
             // synced with the server's account: its "Learn from what I watch" goes with it (said only when it is off there)
             val synced = RecSync.on(s)
             Toggle(tr("Don't learn from what I watch"),
-                if (synced && !s.recLearn) tr("History stays, and your server stops learning too") else tr("History stays, but nothing goes into what TubeHaus learned about you"),
+                if (synced && !s.recLearn) tr("History stays, and your server stops learning too") else tr("History stays, but nothing goes into what Liminal learned about you"),
                 s.learnOff || synced && !s.recLearn) { b ->
                 set { it.copy(learnOff = b) }
                 if (synced) app.scope.launch { if (!RecSync.set(app.store, app.sync, learn = !b)) app.toast(tr("Couldn't change it on the server")) }
             }
         }
-        r.row("data", tr("What TubeHaus learned about you") + " taste recommendations") { SItem(tr("What TubeHaus learned about you"), tr("See and change what your recommendations are based on")) { app.go(Screen.Learned) } }
-        r.row("data", tr("Import") + " takeout newpipe freetube invidious opml") { SItem(tr("Import"), tr("Subscriptions, history and playlists from YouTube (Google Takeout), NewPipe, FreeTube, Invidious, TubeHaus or OPML")) { importFile(app) } }
+        r.row("data", tr("What Liminal learned about you") + " taste recommendations") { SItem(tr("What Liminal learned about you"), tr("See and change what your recommendations are based on")) { app.go(Screen.Learned) } }
+        r.row("data", tr("Import") + " takeout newpipe freetube invidious opml") { SItem(tr("Import"), tr("Subscriptions, history and playlists from YouTube (Google Takeout), NewPipe, FreeTube, Invidious, Liminal or OPML")) { importFile(app) } }
         r.row("data", tr("Import from Google Takeout") + " takeout youtube music songs history playlists liked watch later") { SItem(tr("Import from Google Takeout"), tr("Pick which file it is, so it works in any language")) { dialog = "takeout" } }
         r.row("data", tr("Manage subscriptions")) { SItem(tr("Manage subscriptions"), tr("Remove channels, or all of them")) { app.go(Screen.ManageSubs) } }
-        r.row("data", tr("Export") + " backup") { SItem(tr("Export"), tr("A backup you can import here, into TubeHaus on a server, or into other apps")) { dialog = "export" } }
+        r.row("data", tr("Export") + " backup") { SItem(tr("Export"), tr("A backup you can import here, into Liminal on a server, or into other apps")) { dialog = "export" } }
         r.row("data", tr("Clear watch history") + " history") { SItem(tr("Clear watch history"), "") { dialog = "clear" } }
-        r.row("data", tr("Erase everything") + " reset wipe delete all data start over") { SItem(tr("Erase everything"), tr("Subscriptions, history, playlists, what TubeHaus learned and settings, on this device")) { dialog = "erase" } }
+        r.row("data", tr("Erase everything") + " reset wipe delete all data start over") { SItem(tr("Erase everything"), tr("Subscriptions, history, playlists, what Liminal learned and settings, on this device")) { dialog = "erase" } }
         r.group("data", tr("People on this device"))
         r.row("data", tr("People on this device") + " family household profile account switch user") { PeopleItems(app) }
-        r.group("data", tr("TubeHaus server"))
-        r.row("data", tr("TubeHaus server") + " sync server") { ServerItems(app) { dialog = "server" } }
+        r.group("data", tr("Liminal server"))
+        r.row("data", tr("Liminal server") + " sync server") { ServerItems(app) { dialog = "server" } }
         // ------------------------------------------------------------------ system (Windows: the tray, notifications)
         // starting with Windows, in the tray (read from Windows itself, where the switch lives)
         if (app.platform.canAutostart) r.row("system", tr("Start with Windows") + " startup autostart login boot tray") {
             var auto by remember { mutableStateOf(app.platform.autostartOn()) }
-            Toggle(tr("Start with Windows"), tr("TubeHaus waits in the tray from when you sign in, so new video notifications can come"), auto) { b ->
+            Toggle(tr("Start with Windows"), tr("Liminal waits in the tray from when you sign in, so new video notifications can come"), auto) { b ->
                 if (app.platform.setAutostart(b)) auto = b else app.toast(tr("Something went wrong"))
             }
         }
         if (app.platform.hasTray) r.row("system", tr("Close button minimizes to the tray") + " tray close minimize") {
-            Toggle(tr("Close button minimizes to the tray"), tr("TubeHaus keeps running by the clock; Quit in its icon's menu closes it"), s.closeToTray) { b -> set { it.copy(closeToTray = b) } }
+            Toggle(tr("Close button minimizes to the tray"), tr("Liminal keeps running by the clock; Quit in its icon's menu closes it"), s.closeToTray) { b -> set { it.copy(closeToTray = b) } }
         }
         if (app.platform.hasTray) r.row("system", tr("New video notifications") + " notification upload subscriptions alert tray") {
-            Toggle(tr("New video notifications"), tr("While TubeHaus is in the tray or in the background, a notification when a channel you follow uploads"), s.uploadAlerts) { b -> set { it.copy(uploadAlerts = b) } }
+            Toggle(tr("New video notifications"), tr("While Liminal is in the tray or in the background, a notification when a channel you follow uploads"), s.uploadAlerts) { b -> set { it.copy(uploadAlerts = b) } }
         }
         if (app.platform.canStayOnTop) r.row("system", tr("Always on top") + " window top over pin float") {
-            Toggle(tr("Always on top"), tr("The TubeHaus window stays over the other windows"), s.onTop) { b -> set { it.copy(onTop = b) } }
+            Toggle(tr("Always on top"), tr("The Liminal window stays over the other windows"), s.onTop) { b -> set { it.copy(onTop = b) } }
         }
         // ------------------------------------------------------------------ about
         if (!app.platform.touch && !app.platform.tv) {
@@ -905,57 +910,44 @@ private fun SettingsRows(
                 }
             }
         }
-        r.row("about", tr("Check for updates") + " update") {
-            Toggle(tr("Check for updates"), tr("Each time the app opens, on GitHub: a newer version, and fixes for when YouTube changes something. Nothing about you is sent."), s.checkUpdates) { b -> set { it.copy(checkUpdates = b) } }
+        // Liminal: update checks only once Liminal has a release channel of its own (LiminalProject); never upstream's
+        if (LiminalProject.updatesConfigured) {
+            r.row("about", tr("Check for updates") + " update") {
+                Toggle(tr("Check for updates"), tr("Each time the app opens: whether a newer version of Liminal is out. Nothing about you is sent."), s.checkUpdates) { b -> set { it.copy(checkUpdates = b) } }
+            }
+            r.row("about", tr("Check now") + " update") { SItem(tr("Check now"), tr("See if a newer version is out")) { app.checkForUpdates(now = true, quiet = false) } }
         }
-        r.row("about", tr("Check now") + " update") { SItem(tr("Check now"), tr("See if a newer version is out")) { app.checkForUpdates(now = true, quiet = false) } }
-        app.platform.engineVersion()?.let { first ->
-            r.row("about", tr("Update the YouTube engine") + " engine") {
-                var engine by remember { mutableStateOf(first) }
-                var busy by remember { mutableStateOf(false) }
-                SItem(
-                    tr("Update the YouTube engine"),
-                    if (busy) tr("Checking…") else tr("Version {n}. Fixes for when YouTube changes something, without reinstalling the app").replace("{n}", engine.toString()),
-                ) {
-                    if (!busy) {
-                        busy = true
-                        app.scope.launch {
-                            val res = app.platform.updateEngine()
-                            busy = false
-                            when {
-                                res > 0 -> { engine = res; app.toast(tr("Engine updated to version {n}").replace("{n}", res.toString())) }
-                                res == 0 -> app.toast(tr("The engine is up to date"))
-                                else -> app.toast(tr("Couldn't reach GitHub. Try again later."))
-                            }
-                        }
-                    }
-                }
+        app.platform.engineVersion()?.let { v ->
+            r.row("about", tr("YouTube engine") + " engine") {
+                // Liminal (F-01, F-05): the engine is the audited one built into this version; it is never downloaded
+                SItem(tr("YouTube engine"), tr("Version {n}, built into this version of Liminal and checked before it runs. It changes only with a new build.").replace("{n}", v.toString())) {}
             }
         }
         r.row("about", tr("Copy error log") + " log errors debug bug report diagnostics") {
             val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-            SItem(tr("Copy error log"), tr("The errors TubeHaus got past lately, to paste into a bug report. It stays on this device")) {
+            SItem(tr("Copy error log"), tr("The errors Liminal got past lately, to paste into a bug report. It stays on this device")) {
                 val log = Diag.text()
                 if (log.isEmpty()) app.toast(tr("No errors so far"))
                 else {
-                    clip.setText(androidx.compose.ui.text.AnnotatedString("TubeHaus $VERSION · ${app.platform.name}\n$log"))
+                    clip.setText(androidx.compose.ui.text.AnnotatedString("Liminal $VERSION · ${app.platform.name}\n$log"))
                     app.toast(tr("Copied"))
                 }
             }
         }
-        r.row("about", tr("What's new") + " changelog") { SItem(tr("What's new"), tr("What changed in the last versions")) { app.showWhatsNew() } }
-        r.row("about", "TubeHaus version") {
-            SItem("TubeHaus $VERSION",
-                if (RecSync.on(s)) tr("It talks to YouTube directly, with no tracking. Your library and recommendations are shared only with your own TubeHaus server, and Home is still worked out on this device.")
-                else tr("Everything happens on this device: it talks to YouTube directly, with no TubeHaus server, no account and no tracking. Your library and recommendations never leave it.")) {
-                app.platform.openExternal("https://github.com/biolend83/tubehaus/tree/android-app")
+        if (LiminalProject.updatesConfigured)
+            r.row("about", tr("What's new") + " changelog") { SItem(tr("What's new"), tr("What changed in the last versions")) { app.showWhatsNew() } }
+        r.row("about", "Liminal version") {
+            SItem("Liminal $VERSION",
+                if (RecSync.on(s)) tr("It talks to YouTube directly, with no tracking. Your library and recommendations are shared only with your own Liminal server, and Home is still worked out on this device.")
+                else tr("Everything happens on this device: it talks to YouTube directly, with no Liminal server, no account and no tracking. Your library and recommendations never leave it.")) {
+                licenses = true
             }
         }
-        r.row("about", tr("Source code and updates") + " github") { SItem(tr("Source code and updates"), "github.com/biolend83/tubehaus") { app.platform.openExternal("https://github.com/biolend83/tubehaus/releases") } }
-        r.row("about", tr("Support on Ko-fi") + " donate support kofi") { SItem(tr("Support on Ko-fi"), tr("Supporters get new versions to try first and a monthly note on what's coming")) { app.platform.openExternal(KOFI_URL) } }
-        r.row("about", tr("Thank you, supporters") + " supporters credits thanks donors") { SItem(tr("Thank you, supporters"), tr("Everyone whose support keeps TubeHaus going")) { app.platform.openExternal(SUPPORTERS_URL) } }
-        r.row("about", "Discord" + " community chat help") { SItem("Discord", tr("Help, bug reports, ideas and news")) { app.platform.openExternal(DISCORD) } }
-        r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("TubeHaus is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { app.platform.openExternal("https://github.com/biolend83/tubehaus#disclaimer") } }
+        r.row("about", tr("Licenses and source") + " license licence gpl open source credits attribution notices") {
+            SItem(tr("Licenses and source"), tr("GPL-3.0. Based on {upstream} by {author}, with the open-source parts it uses")
+                .replace("{upstream}", LiminalProject.UPSTREAM_NAME).replace("{author}", LiminalProject.UPSTREAM_AUTHOR)) { licenses = true }
+        }
+        r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("Liminal is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { app.platform.openExternal("https://github.com/biolend83/tubehaus#disclaimer") } }
         if (q.isNotEmpty() && r.count == 0) item { Empty(tr("No setting matches \"{q}\"").replace("{q}", q)) }
     }
     when (dialog) {
@@ -983,7 +975,7 @@ private fun SettingsRows(
             text = {
                 Column {
                     for ((fmt, label) in listOf(
-                        "tubehaus" to tr("TubeHaus backup (everything)"),
+                        "tubehaus" to tr("Liminal backup (everything)"),
                         "invidious" to tr("Invidious (subscriptions, history, playlists)"),
                         "csv" to tr("CSV subscriptions (YouTube / Google Takeout format)"),
                         "opml" to tr("OPML subscriptions (feed readers)"),
@@ -1044,7 +1036,7 @@ private fun SettingsRows(
         "erase" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(tr("Erase everything?")) },
-            text = { Text(tr("TubeHaus starts over as if it was just installed. Export a backup first if you may want it back. This can't be undone.")) },
+            text = { Text(tr("Liminal starts over as if it was just installed. Export a backup first if you may want it back. This can't be undone.")) },
             confirmButton = { TextButton(onClick = { app.store.eraseAll(); dialog = null; app.toast(tr("Done")) }) { Text(tr("Erase")) } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
@@ -1063,7 +1055,7 @@ private fun PeopleItems(app: AppState) {
     var switching by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<String?>(null) }
     Column {
-        if (p.names.isEmpty()) Note(tr("Everyone in the house can have their own subscriptions, history and recommendations here, and their own TubeHaus server login."))
+        if (p.names.isEmpty()) Note(tr("Everyone in the house can have their own subscriptions, history and recommendations here, and their own Liminal server login."))
         for (e in p.names) {
             val id = Store.personId(e)
             val me = id == p.current
@@ -1087,12 +1079,12 @@ private fun PeopleItems(app: AppState) {
     removing?.let { id ->
         val who = p.names.firstOrNull { Store.personId(it) == id }?.let { personLabel(app, it) } ?: ""
         val locked = p.pins[id] != null
-        if (locked) PinDialog(app, tr("Remove {n}?").replace("{n}", who), { removing = null }) { pin ->
+        if (locked) PinDialog(app, tr("Remove {n}?").replace("{n}", who), { removing = null }, waitMs = { app.store.pinWait(id) }) { pin ->
             app.store.pinOk(id, pin).also { if (it) { app.store.removePerson(id); removing = null } }
         } else AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(tr("Remove {n}?").replace("{n}", who)) },
-            text = { Text(tr("Their library, history and settings on this device are deleted. What's on a TubeHaus server stays there.")) },
+            text = { Text(tr("Their library, history and settings on this device are deleted. What's on a Liminal server stays there.")) },
             confirmButton = { TextButton(onClick = { app.store.removePerson(id); removing = null }) { Text(tr("Remove")) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Cancel")) } },
         )

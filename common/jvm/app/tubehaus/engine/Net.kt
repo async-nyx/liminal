@@ -2,6 +2,8 @@ package app.tubehaus.engine
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,7 +37,7 @@ object Net {
 
     /** the certificates trusted, besides the system's, for the server at [server] (its address as in the settings) */
     fun setCustomCerts(pems: List<String>, server: String) {
-        val host = runCatching { java.net.URI(server.trim()).host?.trim('[', ']')?.lowercase() }.getOrNull()
+        val host = server.toHttpUrlOrNull()?.host
         val cf = CertificateFactory.getInstance("X.509")
         val certs = pems.flatMap { pem ->
             runCatching { cf.generateCertificates(ByteArrayInputStream(pem.toByteArray(Charsets.UTF_8))).filterIsInstance<X509Certificate>() }.getOrDefault(emptyList())
@@ -49,11 +51,16 @@ object Net {
         }.getOrNull()
     }
 
+    // DNS subjectAltNames spell wildcards in ASCII. Literal peers and names use the transport's IDN and IPv6 spelling.
+    private fun tlsHost(name: String): String? = if (name.startsWith("*.")) name.lowercase() else {
+        runCatching { HttpUrl.Builder().scheme("https").host(name).build().host }.getOrNull()
+    }
+
     /** whether [leaf] is a certificate for [c]'s host (its names), and the connection ([peer]) goes there when known */
     private fun forServer(c: Custom, leaf: X509Certificate?, peer: String?): Boolean {
         if (leaf == null) return false
-        if (peer != null && !peer.equals(c.host, true)) return false
-        val names = runCatching { leaf.subjectAlternativeNames?.mapNotNull { (it.getOrNull(1) as? String)?.lowercase() } }.getOrNull().orEmpty()
+        if (peer != null && tlsHost(peer) != c.host) return false
+        val names = runCatching { leaf.subjectAlternativeNames?.mapNotNull { (it.getOrNull(1) as? String)?.let(::tlsHost) } }.getOrNull().orEmpty()
         return names.any { n -> n == c.host || (n.startsWith("*.") && c.host.endsWith(n.substring(1)) && c.host.count { it == '.' } == n.count { it == '.' }) }
     }
 
@@ -95,6 +102,16 @@ object Net {
         init(null, arrayOf(trustManager), null)
     }.socketFactory
 
+    private fun serverAuth(url: HttpUrl): String? =
+        ServerVideo.authFor(url.toString()) { it.toHttpUrlOrNull()?.toString() }
+
+    /** The desktop player uses the same origin and path checks as the HTTP client. */
+    fun serverAuth(url: String): String? = url.toHttpUrlOrNull()?.let(::serverAuth)
+
+    /** the server's extra headers (Settings → TubeHaus server) for [url], when it is on the server */
+    fun serverExtra(url: String): Map<String, String> =
+        url.toHttpUrlOrNull()?.let { u -> ServerVideo.extraFor(u.toString()) { it.toHttpUrlOrNull()?.toString() } } ?: emptyMap()
+
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -103,8 +120,13 @@ object Net {
         // the connected TubeHaus server's login, on requests to the server only (its streams, captions)
         .addInterceptor { chain ->
             val req = chain.request()
-            val auth = ServerVideo.authFor(req.url.toString())
-            chain.proceed(if (auth != null && req.header("Authorization") == null) req.newBuilder().header("Authorization", auth).build() else req)
+            val extra = serverExtra(req.url.toString()).filterKeys { req.header(it) == null }
+            val auth = if (req.header("Authorization") != null) null else serverAuth(req.url)
+            if (auth == null && extra.isEmpty()) return@addInterceptor chain.proceed(req)
+            val b = req.newBuilder()
+            extra.forEach { (k, v) -> b.header(k, v) }
+            if (auth != null) b.header("Authorization", auth)
+            chain.proceed(b.build())
         }
         // subtitles arrive cleaned (Vtt): the player never sees YouTube's repeated lines
         .addInterceptor { chain ->
@@ -122,7 +144,9 @@ object Net {
             if (!r.isSuccessful) return null
             val f = java.io.File.createTempFile("tubehaus-subs", ".vtt")
             f.deleteOnExit()
-            f.writeText(r.body?.string() ?: "")
+            // the cue settings after the times (YouTube's "align:start position:0%") pin captions where the player's
+            // own placement (margin, top or bottom, above the controls) can't move them: the player places them
+            f.writeText((r.body?.string() ?: "").replace(Regex("""(?m)^(\S+ --> \S+)[ \t]+.*$"""), "$1"))
             f.absolutePath
         }
     }.getOrNull()
@@ -141,10 +165,12 @@ object Net {
         }
     }
 
-    suspend fun post(url: String, body: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    /** [waitSec]: how long the answer may take to start, for one that's worked out first (an AI's, #314) */
+    suspend fun post(url: String, body: String, headers: Map<String, String> = emptyMap(), waitSec: Long = 0): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).post(body.toRequestBody(JSON))
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
+        val c = if (waitSec > 0) client.newBuilder().readTimeout(waitSec, TimeUnit.SECONDS).build() else client
+        c.newCall(b.build()).execute().use { r ->
             val text = r.body?.string() ?: ""
             if (!r.isSuccessful) throw HttpError(r.code, "HTTP ${r.code}")
             text

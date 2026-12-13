@@ -275,7 +275,7 @@ private fun DownloadFolder(app: AppState) {
                     val ok = app.offline.moveTo(picked)
                     folder = app.offline.folder
                     note = if (ok) "" else if (app.offline.progress.isNotEmpty()) tr("Wait until the downloads finish, then try again.")
-                        else tr("TubeHaus can't write to that folder.")
+                        else tr("Liminal can't write to that folder.")
                 }
             }
         }) { Text(tr("Change")) }

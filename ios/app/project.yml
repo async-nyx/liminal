@@ -1,26 +1,34 @@
-# XcodeGen: `xcodegen generate` here makes TubeHaus.xcodeproj (not kept in git).
+# XcodeGen: `xcodegen generate` here makes Liminal.xcodeproj (not kept in git).
 # The Kotlin side is built first (./gradlew :ios:linkReleaseFrameworkIosArm64) and its
-# TubeHausKit.framework copied to ios/build/kit (the workflow does both).
-name: TubeHaus
+# LiminalKit.framework copied to ios/build/kit (the workflow .github/workflows/ios.yml does both).
+# Never add anything from playground/ or verify/ here: they are development tools, not the app.
+name: Liminal
 options:
   deploymentTarget:
     iOS: "16.0"
 settings:
   base:
-    # the app's bundle id; the share extension's is this + ".share"
-    APP_BUNDLE_ID: io.github.biolend83.tubehaus
+    # the app's bundle id; the share extension's is this + ".share". Sideloadly and SideStore may
+    # rewrite it with your team id when they sign; keep it the same between installs to keep the data
+    APP_BUNDLE_ID: app.liminal.ios
 targets:
-  TubeHaus:
+  Liminal:
     type: application
     platform: iOS
     sources:
       - App.swift
       - Translator.swift
+      - KeychainVault.swift
       - Assets.xcassets
-      # the YouTube engine, built in (a newer one may sit in Files → On My iPad → TubeHaus)
+      # Liminal: the privacy manifest, and the licenses shown in About → Licenses and source
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: ../licenses/THIRD-PARTY-NOTICES.txt
+        buildPhase: resources
+      # the YouTube engine, built in and pinned by SHA-256 (common/core ScriptPins); the only one the app runs
       - path: ../engine/engine.js
         buildPhase: resources
-      # TubePatch replacements, built in (a newer patch.js may sit in the same folder)
+      # TubePatch replacements, built in and pinned the same way (no replacements in this version)
       - path: ../patch/patch.js
         buildPhase: resources
       # SABR (WebSabr): the page script and yt-dlp's solver it runs (common/sabr, common/ejs)
@@ -36,8 +44,8 @@ targets:
       - path: ../../common/fonts/Pretendard-OFL.txt
         buildPhase: resources
     dependencies:
-      - target: TubeHausShare
-      - framework: ../build/kit/TubeHausKit.framework
+      - target: LiminalShare
+      - framework: ../build/kit/LiminalKit.framework
         embed: false
       # comment translation (iOS 18+): linked weakly so the app still opens on iOS 16 and 17,
       # where this framework is missing or has no TranslationSession
@@ -46,7 +54,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
-        PRODUCT_NAME: TubeHaus
+        PRODUCT_NAME: Liminal
         INFOPLIST_FILE: Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
@@ -55,8 +63,8 @@ targets:
         ENABLE_BITCODE: NO
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
-  # "Share → TubeHaus" from the YouTube app or Safari: the link opens in the app (tubehaus://open?url=…)
-  TubeHausShare:
+  # "Share → Liminal" from the YouTube app or Safari: the link opens in the app (liminal://open?url=…)
+  LiminalShare:
     type: app-extension
     platform: iOS
     sources:
@@ -78,7 +86,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
-        PRODUCT_NAME: TubeHausShare
+        PRODUCT_NAME: LiminalShare
         INFOPLIST_FILE: Share/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"

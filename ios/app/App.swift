@@ -1,10 +1,14 @@
 import SwiftUI
-import TubeHausKit
+import LiminalKit
 
-// The whole app is Kotlin + Compose (TubeHausKit); this only puts it in a window.
+// The whole app is Kotlin + Compose (LiminalKit); this only puts it in a window.
 @main
-struct TubeHausApp: App {
-    init() { setUpCommentTranslation() }
+struct LiminalApp: App {
+    init() {
+        // Liminal (F-07): secrets go to the Keychain; installed before the Kotlin side opens its files
+        Secrets.shared.vault = KeychainVault()
+        setUpCommentTranslation()
+    }
 
     @StateObject private var bars = Bars()
 
@@ -15,9 +19,9 @@ struct TubeHausApp: App {
                 .statusBarHidden(bars.hidden)
                 .persistentSystemOverlays(bars.hidden ? .hidden : .automatic)
                 .animation(.easeInOut(duration: 0.2), value: bars.hidden)
-                // a link shared to TubeHaus (Share/ShareViewController.swift)
+                // a link shared to Liminal (Share/ShareViewController.swift)
                 .onOpenURL { url in
-                    guard url.scheme == "tubehaus",
+                    guard url.scheme == "liminal", url.host == "open",
                           let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                               .queryItems?.first(where: { $0.name == "url" })?.value
                     else { return }

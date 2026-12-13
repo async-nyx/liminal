@@ -100,7 +100,7 @@ fun SubsScreen(app: AppState) {
                 modifier = Modifier.padding(top = 8.dp))
             Button(onClick = { importFile(app) }, modifier = Modifier.padding(top = 20.dp)) { Text(tr("Import subscriptions")) }
             OutlinedButton(onClick = { app.go(Screen.Search()) }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Find channels")) }
-            Text(tr("From YouTube (Google Takeout), NewPipe, FreeTube, Invidious, TubeHaus or any OPML file"),
+            Text(tr("From YouTube (Google Takeout), NewPipe, FreeTube, Invidious, Liminal or any OPML file"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
@@ -415,7 +415,7 @@ fun LibraryScreen(app: AppState) {
         item { GroupLabel(tr("Your data")) }
         item {
             RowGroup {
-                GroupRow(Sym.Psychology.outline, tr("What TubeHaus learned about you")) { app.go(Screen.Learned) }
+                GroupRow(Sym.Psychology.outline, tr("What Liminal learned about you")) { app.go(Screen.Learned) }
                 GroupRow(Sym.SwapVert.outline, tr("Import and export")) { app.go(Screen.SettingsPage("data")) }
             }
         }
@@ -436,12 +436,12 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Red, Teal))), contentAlignment = Alignment.Center) {
-                    Text((profile.ifEmpty { "TubeHaus" }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
+                    Text((profile.ifEmpty { "Liminal" }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
                         fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     Text(profile.ifEmpty { tr("You") }, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
-                    Text(tr("What TubeHaus learned about you") + " ›", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                    Text(tr("What Liminal learned about you") + " ›", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
@@ -488,7 +488,7 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
         item {
             if (app.platform.canDownload) YouRow(Sym.DownloadForOffline.outline, tr("Downloads"), downloads) { app.go(Screen.Downloads) }
             YouRow(Sym.BarChart.outline, tr("Recap"), monthName(Sys.today().take(7))) { app.go(Screen.Stats) }
-            YouRow(Sym.Psychology.outline, tr("What TubeHaus learned about you")) { app.go(Screen.Learned) }
+            YouRow(Sym.Psychology.outline, tr("What Liminal learned about you")) { app.go(Screen.Learned) }
             YouRow(Sym.Bolt.outline, tr("Your benefits"), tr("No ads, background play, downloads and more")) { app.go(Screen.Perks) }
             YouRow(Sym.SwapVert.outline, tr("Import and export")) { app.go(Screen.SettingsPage("data")) }
         }

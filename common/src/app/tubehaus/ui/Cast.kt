@@ -272,12 +272,12 @@ fun CastDialog(app: AppState) {
                         Text(tr("Looking for TVs on this Wi-Fi..."), style = MaterialTheme.typography.bodyMedium)
                     }
                 } else if (caster == null && viaServer.isEmpty()) {
-                    Text(tr("No other TubeHaus found. Open TubeHaus on the TV, connected to the same TubeHaus server."), style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("No other Liminal found. Open Liminal on the TV, connected to the same Liminal server."), style = MaterialTheme.typography.bodyMedium)
                 } else if (caster != null && devices.isEmpty() && viaServer.isEmpty()) {
                     Text(tr("No TVs found. The TV (Chromecast, Google TV or a TV with Cast built in) has to be on the same Wi-Fi as this device."), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (caster != null) Text(
-                    tr("While casting, the video goes to the TV through this device: keep it on the same Wi-Fi, with TubeHaus open."),
+                    tr("While casting, the video goes to the TV through this device: keep it on the same Wi-Fi, with Liminal open."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),
                 )

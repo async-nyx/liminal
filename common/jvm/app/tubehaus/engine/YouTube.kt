@@ -1,5 +1,6 @@
 package app.tubehaus.engine
 
+import app.tubehaus.ui.Quiet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlin.concurrent.Volatile
@@ -28,20 +29,20 @@ object YouTube {
     suspend fun search(query: String, filter: Filter = Filter.ALL): Page<Item> {
         val d = InnerTube.call("search", mapOf("query" to query, "params" to filter.params?.let { urlDecode(it) }))
         val root = d.at("contents")
-        return Page(parseItems(root), continuationOf(root))
+        return Page(parseItems(root, sections = true), continuationOf(root))
     }
 
     /** a search with YouTube's filters (upload date, length, live, order) */
     suspend fun search(query: String, o: SearchOptions): Page<Item> {
         val d = InnerTube.call("search", mapOf("query" to query, "params" to o.params()))
         val root = d.at("contents")
-        return Page(parseItems(root), continuationOf(root))
+        return Page(parseItems(root, sections = true), continuationOf(root))
     }
 
     suspend fun searchMore(token: String): Page<Item> {
         val d = InnerTube.call("search", mapOf("continuation" to token))
         val root = d.at("onResponseReceivedCommands")
-        return Page(parseItems(root), continuationOf(root))
+        return Page(parseItems(root, sections = true), continuationOf(root))
     }
 
     suspend fun suggestions(q: String): List<String> {
@@ -55,27 +56,76 @@ object YouTube {
      * The streams of one video: through the connected TubeHaus server when there is one
      * (see [ServerVideo]), and from this device when there isn't or the server can't.
      */
+    /**
+     * The way to play videos picked in the player (Settings → Playback method): "" the usual order, else one of
+     * [methods]. A picked one is asked straight from this device, nothing else tried, so a video it can't play says so.
+     */
+    @Volatile var force: String = ""
+
+    /** the ways this device can play a video, for the player's menu */
+    val methods: List<String> get() = listOfNotNull("VISIONOS", "IOS_PRODUCER", "KIDS",
+        if (Sabr.available) "SABR" else null, if (Cipher.available) "TV" else null,
+        if (ServerVideo.on) "SERVER" else null)
+
     suspend fun stream(id: String): Stream {
+        when (force) {
+            "VISIONOS" -> return player(id, Clients.VISIONOS)
+            "IOS_PRODUCER" -> return player(id, Clients.IOS_PRODUCER)
+            "KIDS" -> return player(id, Clients.KIDS)
+            "SABR" -> if (Sabr.available) return sabr(id)
+            "TV" -> if (Cipher.available) return tv(id)
+            // the connected TubeHaus server only, whatever Play videos through the server says; with none connected, the usual order
+            "SERVER" -> if (ServerVideo.on) return liveOr(id, ServerVideo.stream(id))
+        }
         // a test build that plays everything the SABR way (TUBEHAUS_SABR_ONLY / -PsabrOnly): no other client, no server
         if (Sabr.only && Sabr.available) return sabr(id)
-        if (!ServerVideo.plays) return device(id)
+        if (!ServerVideo.plays) return try {
+            liveOr(id, device(id))
+        } catch (e: YtError) {
+            // walled here (a VPN's or a data center's address YouTube wants signed in): your own TubeHaus server,
+            // when one is connected, asks from its network instead (Discord: "can't watch videos with my VPN on")
+            if (e.kind != YtError.Kind.LOGIN || !ServerVideo.on) throw e
+            try { liveOr(id, ServerVideo.stream(id)) } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
+        }
         return try {
-            ServerVideo.stream(id)
+            liveOr(id, ServerVideo.stream(id))
         } catch (e: YtError) {
             // the server is down or YouTube refused it: this device may still get through,
             // and when it can't either, the server's reason is the one worth showing
-            try { device(id) } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
+            try { liveOr(id, device(id)) } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
         }
     }
 
-    private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile private var warming = false
+    /** a video always there, asked once to see the page answer well */
+    private const val WARM_ID = "jNQXAC9IVRw"
+    private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + Quiet)
+
+    /** opens the front door in the background (at start, a few seconds in, so the first video is fast too) */
+    fun prewarm(delayMs: Long = 0) {
+        if (!Sabr.first || Sabr.warm || warming) return
+        val h = Sabr.host ?: return
+        warming = true
+        warmScope.launch { try { if (delayMs > 0) kotlinx.coroutines.delay(delayMs); if (Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } } } finally { warming = false } }
+    }
 
     /** From this device. Tries each player client until one gives playable URLs. */
     private suspend fun device(id: String): Stream {
+        // the front door first: the web player's own way (SABR, a real browser's token) once its page is up; it
+        // starts in the background after the first video, so that one never waits for it
+        var sabrAsked = false
+        if (Sabr.first && Sabr.warm) {
+            sabrAsked = true
+            // not a live stream: the usual clients' live playlists go back hours, live SABR keeps only the last minute
+            try { sabr(id).let { if (!it.live) return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e; if (e.kind == YtError.Kind.OTHER || e.kind == YtError.Kind.LOGIN) Sabr.cool() }  // a video that isn't there (ended live, removed, private) says nothing about the page
+            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Sabr.cool() }
+        } else prewarm()
         var first: YtError? = null
         for (attempt in 0..1) {
             var walled = true
-            for (c in Clients.PLAYERS) {
+            // never Android VR: its streams stop about a minute in, a video cut short is worse than one that says it can't play
+            val whole = Clients.PLAYERS.filter { it.name != "ANDROID_VR" }
+            for (c in whole) {
                 try {
                     return player(id, c)
                 } catch (e: YtError) {
@@ -92,8 +142,9 @@ object YouTube {
             if (attempt == 0 && first?.kind != YtError.Kind.AGE) {
                 try { return player(id, Clients.KIDS) } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
             }
-            // then SABR, YouTube's web player way with its own web token, before the TV client (whose links wait behind an ad)
-            if (attempt == 0 && first?.kind != YtError.Kind.AGE && Sabr.available) {
+            // then SABR, YouTube's web player way with its own web token, before the TV client (whose links wait behind an ad);
+            // an age check too: on a video other sites may show, the page asks as the embedded player (yt-dlp's web_embedded)
+            if (attempt == 0 && Sabr.available && (first?.kind != YtError.Kind.AGE || !sabrAsked)) {
                 try { return sabr(id) } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             }
             if (attempt == 0 && first?.kind != YtError.Kind.AGE && Cipher.available) {
@@ -121,12 +172,15 @@ object YouTube {
         // YouTube holds the links back behind the start ad it placed (up to 0.8 of its skip offset), but they
         // often open sooner: ask for one byte every half second instead of waiting it all out
         val until = answeredAt + Cipher.prerollMs(d)
-        val probe = s.video.first().url
+        // the sound too: the player needs both, and one open does not always mean the other is
+        val probes = listOf(s.video.first().url, s.audio.first().url)
         while (Sys.nowMs() < until) {
             val open = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    Net.client.newCall(okhttp3.Request.Builder().url("$probe&range=0-0").build()).execute().use { it.isSuccessful }
-                }.getOrDefault(false)
+                probes.all { probe ->
+                    runCatching {
+                        Net.client.newCall(okhttp3.Request.Builder().url("$probe&range=0-0").build()).execute().use { it.isSuccessful }
+                    }.getOrDefault(false)
+                }
             }
             if (open) break
             kotlinx.coroutines.delay(500)
@@ -134,10 +188,19 @@ object YouTube {
         return s
     }
 
-    /** the web player's answer, its formats served by [Sabr] on this device */
+    /** a live stream that came without a playlist: the web player's way, its own live playlist on this device */
+    private suspend fun liveOr(id: String, s: Stream): Stream {
+        // a live playlist: served on this device with hours more of the stream in front, to go back as on YouTube
+        if (s.live && s.hls != null) return LiveDvr.master(s.hls)?.let { s.copy(hls = it) } ?: s
+        if (!s.live || s.hls != null || !Sabr.available || Sabr.host?.live != true) return s
+        return try { sabr(id) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; s }
+    }
+
+    /** the web player's answer, its formats served by [Sabr] on this device (a live stream: as a live playlist) */
     internal suspend fun sabr(id: String): Stream {
         val d = Sabr.prepare(id) ?: throw YtError("No SABR", YtError.Kind.UNAVAILABLE)
-        val s = parse(id, d, Clients.WEB_SABR) { i -> Sabr.url(id, i) }
+        val s0 = parse(id, d, Clients.WEB_SABR) { i -> Sabr.url(id, i) }
+        val s = if (!s0.live) s0 else s0.copy(hls = SabrLive.master(id) ?: throw YtError("No live SABR here", YtError.Kind.UNAVAILABLE))
         if (s.video.isEmpty() || s.audio.isEmpty()) throw YtError("No playable streams", YtError.Kind.UNAVAILABLE)
         return s.copy(captions = s.captions.map { it.copy(url = Sabr.captionUrl(id, it.url)) })
     }
@@ -164,9 +227,15 @@ object YouTube {
             throw YtError(reason, kind)
         }
         val vd = d.at("videoDetails")
+        // now and then the answer is for another video (yt-dlp checks this too): the next client is asked instead
+        vd.at("videoId").str?.let { if (it != id) throw YtError("The answer was for another video", YtError.Kind.UNAVAILABLE) }
         val sd = d.at("streamingData")
-        val formats = sd.at("adaptiveFormats").arr.mapIndexedNotNull { i, f -> format(f, unlocked(i)) }.filter { !it.drc }
         val hls = sd.at("hlsManifestUrl").str
+        // an ended live stream YouTube hasn't finished processing (isPostLiveDvr): its formats are live segments
+        // without an index, which the DASH manifest can't use; its HLS playlist is whole (it ends), so play that (#454)
+        val postLive = vd.at("isPostLiveDvr").bool && hls != null
+        val formats = if (postLive) emptyList()
+            else sd.at("adaptiveFormats").arr.mapIndexedNotNull { i, f -> format(f, unlocked(i)) }.filter { !it.drc }
         if (formats.isEmpty() && hls == null) throw YtError("No playable streams", YtError.Kind.UNAVAILABLE)
         val caps = d.at("captions.playerCaptionsTracklistRenderer.captionTracks").arr.mapNotNull { t ->
             val url = t.at("baseUrl").str ?: return@mapNotNull null
@@ -189,6 +258,7 @@ object YouTube {
             expiresAt = Sys.nowMs() / 1000 + (sd.at("expiresInSeconds").long ?: 18000),
             client = c.name,
             storyboard = d.at("storyboards.playerStoryboardSpecRenderer.spec").str,
+            latency = latencyClass(vd.at("latencyClass").str),
             loudnessDb = loudnessIn(d),
         )
     }
@@ -223,8 +293,29 @@ object YouTube {
             audioTrackName = f.at("audioTrack.displayName").str,
             audioDefault = f.at("audioTrack.audioIsDefault").str?.let { it == "true" } ?: true,
             drc = f.at("isDrc").bool,
+            xtags = f.at("xtags").str?.let(::xtags),
         )
     }
+
+    /** the format's "xtags" (url-safe base64 of key/value pairs) as "acont=original:lang=en-US"; null when unreadable */
+    private fun xtags(b64: String): String? = runCatching {
+        val b = java.util.Base64.getUrlDecoder().decode(b64.trimEnd('='))
+        var i = 0
+        fun varint(): Int { var r = 0; var sh = 0; while (true) { val x = b[i++].toInt() and 0xff; r = r or ((x and 0x7f) shl sh); if (x < 0x80) return r; sh += 7 } }
+        fun str(end: Int): Map<Int, String> {
+            val m = HashMap<Int, String>()
+            while (i < end) { val tag = varint(); if (tag and 7 != 2) return m; val n = varint(); m[tag shr 3] = String(b, i, n, Charsets.UTF_8); i += n }
+            return m
+        }
+        val out = ArrayList<String>()
+        while (i < b.size) {
+            val tag = varint(); if (tag and 7 != 2) break
+            val n = varint(); val end = i + n
+            val kv = str(end); i = end
+            if (tag shr 3 == 1 && kv[1] != null) out += kv[1] + "=" + (kv[2] ?: "")
+        }
+        out.joinToString(":").ifEmpty { null }
+    }.getOrNull()
 
     // ------------------------------------------------------------------ watch page
     suspend fun details(id: String): Details {
@@ -271,6 +362,24 @@ object YouTube {
         val d = InnerTube.call("next", mapOf("continuation" to token))
         val root = d.at("onResponseReceivedEndpoints")
         return Page(parseItems(root), continuationOf(root))
+    }
+
+    /**
+     * The Shorts YouTube's own app plays after [seed], 8 to a page ([cont] for the next page), from its
+     * Shorts-only list (reel_watch_sequence). They come as ids only: the title arrives with each one's stream.
+     * The list's key is what the Shorts page itself carries, {1: id, 5: {3: 12}}, made here from the id.
+     */
+    suspend fun shortsAfter(seed: String, cont: String? = null): Page<Video> {
+        val key = cont ?: run {
+            val id = seed.encodeToByteArray()
+            val b = byteArrayOf(0x0a, id.size.toByte()) + id + byteArrayOf(0x2a, 2, 0x18, 12)
+            @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+            urlEncode(kotlin.io.encoding.Base64.encode(b))      // as the page has it: "...GAw%3D"
+        }
+        val d = InnerTube.call("reel/reel_watch_sequence", mapOf("sequenceParams" to key), Clients.VISIONOS)
+        val ids = d.at("entries").arr.mapNotNull { it.at("command.reelWatchEndpoint.videoId").str }
+            .filter { it != seed && Regex("[\\w-]{11}").matches(it) }.distinct()
+        return Page(ids.map { Video(it, "", short = true) }, d.at("continuation").str ?: d.at("continuationEndpoint.continuationCommand.token").str)
     }
 
     /** One page of comments, or of replies when [token] is a thread's replies token. */
@@ -428,7 +537,13 @@ object YouTube {
         return Page(parseItems(root), continuationOf(root))
     }
 
-    suspend fun playlist(id: String): PlaylistPage {
+    /**
+     * A playlist's page. A Mix (an id starting with "RD") isn't a stored playlist: YouTube makes it from a video and
+     * lists it only beside that video ("next"), while "browse" answers "This playlist type is unviewable" with no
+     * videos. [seed] is the video it starts from (Playlist.seed); "RD" + a video's id needs none.
+     */
+    suspend fun playlist(id: String, seed: String = ""): PlaylistPage {
+        if (id.startsWith("RD")) mix(id, seed)?.let { return it }
         val d = InnerTube.call("browse", mapOf("browseId" to if (id.startsWith("VL")) id else "VL$id"))
         val head = d.at("header")?.findFirst("pageHeaderViewModel")
         val rows = head.at("metadata.contentMetadataViewModel.metadataRows").arr.map { r ->
@@ -440,7 +555,22 @@ object YouTube {
             title = head.at("title").text ?: d.at("metadata.playlistMetadataRenderer.title").str ?: "",
             author = rows.firstOrNull()?.firstOrNull() ?: "",
             countText = rows.flatten().firstOrNull { it.any(Char::isDigit) } ?: "",
-            items = Page(parseItems(content).filterIsInstance<Video>(), continuationOf(content)),
+            items = Page(parseItems(content).filterIsInstance<Video>(), playlistContinuationOf(content)),
+        )
+    }
+
+    /** a Mix as the watch page's side list has it (about 25 videos, no more pages); null when YouTube gives none */
+    private suspend fun mix(id: String, seed: String): PlaylistPage? {
+        val d = InnerTube.call("next", mapOf("playlistId" to id, "videoId" to seed.ifEmpty { null }))
+        val list = d.at("contents.twoColumnWatchNextResults.playlist.playlist") ?: return null
+        val videos = parseItems(list.at("contents")).filterIsInstance<Video>()
+        if (videos.isEmpty()) return null
+        return PlaylistPage(
+            id = id,
+            title = list.at("title").text ?: "",
+            author = list.at("ownerName").text ?: "",
+            countText = "",
+            items = Page(videos, null),
         )
     }
 
@@ -484,15 +614,16 @@ object YouTube {
 
     /** "3 days ago" / "3일 전" → seconds; null when it can't be read */
     fun ago(text: String): Long? {
-        val m = Regex("(\\d+)\\s*(second|minute|hour|day|week|month|year|초|분|시간|일|주|개월|달|년)", RegexOption.IGNORE_CASE).find(text) ?: return null
+        // also the short spellings YouTube uses in some lists ("5 min ago", "2 hr", "3 wk", "1 mo", "2 yr")
+        val m = Regex("(\\d+)\\s*(second|sec|minute|min|hour|hr|day|week|wk|month|mo|year|yr|초|분|시간|일|주|개월|달|년)", RegexOption.IGNORE_CASE).find(text) ?: return null
         val n = m.groupValues[1].toLong()
         val unit = when (m.groupValues[2].lowercase()) {
-            "second", "초" -> 1L
-            "minute", "분" -> 60L
-            "hour", "시간" -> 3600L
+            "second", "sec", "초" -> 1L
+            "minute", "min", "분" -> 60L
+            "hour", "hr", "시간" -> 3600L
             "day", "일" -> 86400L
-            "week", "주" -> 7 * 86400L
-            "month", "개월", "달" -> 30 * 86400L
+            "week", "wk", "주" -> 7 * 86400L
+            "month", "mo", "개월", "달" -> 30 * 86400L
             else -> 365 * 86400L
         }
         return n * unit
@@ -521,7 +652,12 @@ object YouTube {
         .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
 
     /** WebVTT text of a caption track, optionally machine-translated to [to]. */
-    fun captionUrl(c: Caption, to: String? = null): String =
-        if (c.url.startsWith("file:")) c.url        // saved with a download: as it is
-        else ServerVideo.captionUrl(c, to) ?: c.url + "&fmt=vtt" + (to?.takeIf { it != c.lang.substringBefore('-') }?.let { "&tlang=$it" } ?: "")
+    fun captionUrl(c: Caption, to: String? = null): String {
+        if (c.url.startsWith("file:")) return c.url        // saved with a download: as it is
+        ServerVideo.captionUrl(c, to)?.let { return it }
+        val track = c.url + "&fmt=vtt"
+        val tl = to?.takeIf { it != c.lang.substringBefore('-') } ?: return track
+        // YouTube's own translation (tlang) answers apps 429 now: the track translated on this device
+        return runCatching { Sabr.translatedUrl(track, tl) }.getOrElse { "$track&tlang=$tl" }
+    }
 }

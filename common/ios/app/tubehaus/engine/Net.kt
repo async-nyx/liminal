@@ -1,5 +1,7 @@
 package app.tubehaus.engine
 
+import app.liminal.core.BridgePolicy
+
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.darwin.Darwin
@@ -16,7 +18,7 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
 
 /**
- * The one HTTP client of the app on iOS (Apple's URLSession, through Ktor). The same two calls as
+ * The HTTP clients of the app on iOS (Apple's URLSession, through Ktor). The same two calls as
  * the OkHttp one in common/jvm: to YouTube from this device, or to the connected TubeHaus server.
  */
 object Net {
@@ -54,12 +56,35 @@ object Net {
         call(HttpMethod.Post, url, body, headers, waitSec)
 
     /**
-     * For the JavaScript engine (Engine): any status comes back with its body, only a failed
-     * connection throws. Its Content-Type header sets the body's type.
+     * Liminal (F-03, S-02): the engine's own client. It never follows a redirect (its target would skip
+     * BridgePolicy), keeps no cookies and no cache, and so shares nothing with the rest of the app or
+     * with the hidden SABR web view.
      */
-    suspend fun raw(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
+    private val engineClient = HttpClient(Darwin) {
+        expectSuccess = false
+        followRedirects = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = 15_000
+            requestTimeoutMillis = 60_000
+            socketTimeoutMillis = 30_000
+        }
+        engine {
+            configureSession {
+                HTTPCookieStorage = null
+                HTTPShouldSetCookies = false
+                URLCache = null
+                requestCachePolicy = platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
+            }
+        }
+    }
+
+    /**
+     * For the JavaScript engine (Engine), only after BridgePolicy allowed the request: any status comes
+     * back with its body, a redirect is returned unfollowed with no body, only a failed connection throws.
+     */
+    suspend fun engineRequest(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
         val r: HttpResponse = try {
-            client.request(url) {
+            engineClient.request(url) {
                 this.method = HttpMethod.parse(method.uppercase())
                 headers.filterKeys { !it.equals("Content-Type", true) }.forEach { (k, v) -> header(k, v) }
                 if (body != null) {
@@ -72,6 +97,7 @@ object Net {
         } catch (e: Exception) {
             throw okio.IOException(e.message ?: "network error")
         }
+        if (BridgePolicy.isRedirect(r.status.value)) return r.status.value to ""
         return r.status.value to r.bodyAsText()
     }
 

@@ -2,6 +2,8 @@
 
 package app.tubehaus.engine
 
+import app.liminal.core.Crypto
+
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -58,6 +60,10 @@ import kotlin.math.min
  * server on 127.0.0.1 gives it HLS lists made from each mp4 format's index ([Hls]), and the bytes behind them:
  * from the SABR pieces kept in a file in the cache (where each belongs in YouTube's file), or from YouTube's
  * address of the format.
+ *
+ * Liminal hardening (F-09): the server listens on 127.0.0.1 only (never the LAN), and every address it
+ * answers carries an unguessable token (a random key per stream, a per-process secret for captions),
+ * so another app or a web page on the device can't read what plays. A range it can't serve gets a 416.
  */
 object Sabr {
     @Volatile var host: SabrHost? = null
@@ -73,6 +79,11 @@ object Sabr {
     private const val DISK_MAX = 2L shl 30
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** random hex from the system's CSPRNG (two v4 UUIDs: 244 random bits) */
+    private fun token(): String = (platform.Foundation.NSUUID().UUIDString() + platform.Foundation.NSUUID().UUIDString()).replace("-", "").lowercase()
+    /** Liminal (F-09): known only to this process; the caption addresses carry it */
+    private val secret: String by lazy { token() }
     private val lock = NSLock()
     private inline fun <T> locked(f: () -> T): T { lock.lock(); try { return f() } finally { lock.unlock() } }
 
@@ -111,7 +122,7 @@ object Sabr {
             video = formats.map { it.second }.filter { it.isVideo }, audio = originalFirst(formats.map { it.second }.filter { !it.isVideo }),
             captions = d.at("captions.playerCaptionsTracklistRenderer.captionTracks").arr.mapNotNull { t ->
                 val url = t.at("baseUrl").str ?: return@mapNotNull null
-                Caption(t.at("languageCode").str ?: "", t.at("name").text ?: "", "http://127.0.0.1:${port()}/api/timedtext?th=1&v=$id&u=" + urlEncode(url), t.at("kind").str == "asr")
+                Caption(t.at("languageCode").str ?: "", t.at("name").text ?: "", "http://127.0.0.1:${port()}/api/timedtext?th=1&t=$secret&v=$id&u=" + urlEncode(url), t.at("kind").str == "asr")
             },
             expiresAt = Sys.nowMs() / 1000 + 4 * 3600, client = Clients.WEB_SABR.name,
             storyboard = d.at("storyboards.playerStoryboardSpecRenderer.spec").str,
@@ -129,7 +140,8 @@ object Sabr {
     }
 
     private fun serve(s: Stream, sources: List<Source>): Stream {
-        val key = s.id + "-" + Sys.nowMs().toString(36)
+        // Liminal (F-09): a random key, not the video id and the time (which another app could guess)
+        val key = token()
         locked {
             served[key] = Served(s, sources, Sys.nowMs())
             if (served.size > 20) served.entries.minByOrNull { it.value.at }?.let { served.remove(it.key) }
@@ -412,9 +424,11 @@ object Sabr {
                 val parts = req.split(' ')
                 if (parts.size < 2) return
                 val headers = HashMap<String, String>()
+                var count = 0
                 while (true) {
                     val h = line() ?: return
                     if (h.isEmpty()) break
+                    if (++count > 64) return
                     val i = h.indexOf(':')
                     if (i > 0) headers[h.substring(0, i).trim().lowercase()] = h.substring(i + 1).trim()
                 }
@@ -470,6 +484,8 @@ object Sabr {
             var end = m?.groupValues?.get(2)?.toLongOrNull() ?: (len - 1)
             if (len > 0 && end >= len) end = len - 1
             if (len > 0 && start >= len) return reply(416, "text/plain", ByteArray(0), "Content-Range: bytes */$len\r\n")
+            // Liminal (F-09): an inverted range used to get no answer at all, which left the player waiting
+            if (start > end) return reply(416, "text/plain", ByteArray(0), "Content-Range: bytes */$len\r\n")
             val type = src.format.mime
             if (head) return write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nAccept-Ranges: bytes\r\nContent-Length: $len\r\n\r\n".encodeToByteArray())
             // in pieces of up to 4 MB, so a long range starts flowing at once
@@ -492,6 +508,7 @@ object Sabr {
 
         private fun caption(q: Map<String, String>): Boolean {
             val u = q["u"] ?: ""
+            if (!Crypto.constantTimeEquals(q["t"] ?: "", secret)) return reply(404, "text/plain", ByteArray(0))
             if (!u.startsWith("https://www.youtube.com/api/timedtext?")) return reply(404, "text/plain", ByteArray(0))
             val full = u + (q["fmt"]?.let { "&fmt=$it" } ?: "") + (q["tlang"]?.let { "&tlang=" + urlEncode(it) } ?: "")
             val text = runCatching { runBlocking { host?.caption(q["v"] ?: "", full) } }.getOrNull()

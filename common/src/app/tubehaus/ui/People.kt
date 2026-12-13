@@ -52,14 +52,14 @@ fun PersonSwitch(app: AppState, id: String?, cancel: () -> Unit, done: () -> Uni
         return
     }
     val who = app.store.people.value.names.firstOrNull { Store.personId(it) == id }?.let { personLabel(app, it) } ?: ""
-    PinDialog(app, tr("PIN for {n}").replace("{n}", who), cancel) { pin ->
+    PinDialog(app, tr("PIN for {n}").replace("{n}", who), cancel, waitMs = { app.store.pinWait(id) }) { pin ->
         if (app.store.pinOk(id, pin)) { app.switchPerson(id); done(); true } else false
     }
 }
 
 /** four to eight digits; [check] says whether it was right (wrong: the box empties and says so) */
 @Composable
-fun PinDialog(app: AppState, title: String, cancel: () -> Unit, check: (String) -> Boolean) {
+fun PinDialog(app: AppState, title: String, cancel: () -> Unit, waitMs: () -> Long = { 0L }, check: (String) -> Boolean) {
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
     AlertDialog(
@@ -69,7 +69,11 @@ fun PinDialog(app: AppState, title: String, cancel: () -> Unit, check: (String) 
             OutlinedTextField(
                 pin, { pin = it.filter(Char::isDigit).take(8); wrong = false }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(tr("PIN")) }, isError = wrong,
-                supportingText = if (wrong) ({ Text(tr("Wrong PIN")) }) else null,
+                // Liminal (F-08): after several wrong PINs the next try has to wait (PinGuard)
+                supportingText = if (wrong) ({
+                    val w = waitMs()
+                    Text(if (w > 0) tr("Too many wrong PINs. Try again in {s} s").replace("{s}", ((w + 999) / 1000).toString()) else tr("Wrong PIN"))
+                }) else null,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )

@@ -153,9 +153,6 @@ internal fun FloatingPlayer(
     }
 }
 
-/** the TubeHaus Discord server (Settings → About has it too) */
-const val DISCORD = "https://discord.gg/GX88xUZMgm"
-
 @Composable
 internal fun MiniPlayer(app: AppState) {
     val v = app.playback.video ?: return

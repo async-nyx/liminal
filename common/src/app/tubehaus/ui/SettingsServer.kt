@@ -42,8 +42,8 @@ internal fun ServerItems(app: AppState, open: () -> Unit) {
     val at by app.sync.syncedAt.collectAsState()
     var adding by remember { mutableStateOf(false) }
     if (s.server.isEmpty()) {
-        SItem(tr("Connect to a TubeHaus server"),
-            tr("Share subscriptions, history and playlists with TubeHaus on your own server and your other devices"), open)
+        SItem(tr("Connect to a Liminal server"),
+            tr("Share subscriptions, history and playlists with Liminal on your own server and your other devices"), open)
         return
     }
     Column {
@@ -88,7 +88,7 @@ internal fun serverProblem(code: String) = when (code) {
     "address" -> tr("That doesn't look like a web address")
     "login" -> tr("The user name or password is wrong")
     "public" -> tr("This is a public instance: it keeps libraries in each browser, so there is nothing to sync")
-    "notTubeHaus" -> tr("No TubeHaus server answered there")
+    "notTubeHaus" -> tr("No Liminal server answered there")
     "noBrowserSignIn" -> tr("This server has no accounts, or is older than 1.6.5: use the user name and password")
     "expired" -> tr("Nobody pressed Allow in time. Try again")
     "cert" -> tr("The server's certificate isn't trusted. Add its CA certificate with Add certificate")
@@ -110,11 +110,11 @@ internal fun ServerDialog(app: AppState, close: () -> Unit) {
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { Text(tr("TubeHaus server")) },
+        title = { Text(tr("Liminal server")) },
         text = {
             // scrolls: on a TV the browser sign-in (single sign-on, nothing to type with the remote) is further down (#185)
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(tr("The address of your TubeHaus server (the web version). Your subscriptions, history and playlists from here are added to it, and from then on both stay the same."),
+                Text(tr("The address of your Liminal server (the web version). Your subscriptions, history and playlists from here are added to it, and from then on both stay the same."),
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(address, { address = it.trim() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
                     placeholder = { Text("tube.example.com") })
@@ -158,7 +158,7 @@ internal fun ServerDialog(app: AppState, close: () -> Unit) {
                     TextButton(enabled = !busy && address.isNotBlank(), onClick = {
                         busy = true; error = null
                         job = app.scope.launch {
-                            val e = app.sync.connectInBrowser(address, "TubeHaus " + tr("app"), extra.trim()) { url, code ->
+                            val e = app.sync.connectInBrowser(address, "Liminal " + tr("app"), extra.trim()) { url, code ->
                                 browser = url to code
                                 app.platform.openExternal(url)
                             }

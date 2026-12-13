@@ -1,5 +1,7 @@
 package app.tubehaus.engine
 
+import app.liminal.core.LiminalProject
+
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
 
@@ -13,8 +15,9 @@ import kotlin.concurrent.Volatile
  * - the releases list: whether a newer version of this app is out.
  */
 object Remote {
-    private const val CLIENTS_URL = "https://raw.githubusercontent.com/biolend83/tubehaus/android-app/clients.json"
-    private const val RELEASES_URL = "https://api.github.com/repos/biolend83/tubehaus/releases?per_page=30"
+    // Liminal (independence, F-10): Liminal's own endpoints, "" = off; never upstream's
+    private val CLIENTS_URL get() = LiminalProject.CLIENTS_URL
+    private val RELEASES_URL get() = LiminalProject.RELEASES_API
     /** the daily engine check sends its CI token: without one GitHub allows 60 requests an hour per address,
      *  and WARP's shared addresses run out of them */
     var githubToken: String? = null
@@ -32,6 +35,7 @@ object Remote {
 
     /** fetches the client list; keeps the current one when the file is missing or doesn't make sense */
     suspend fun refreshClients() {
+        if (CLIENTS_URL.isEmpty()) return
         val text = runCatching { Net.get(CLIENTS_URL) }.getOrNull() ?: return
         val list = runCatching { clients(text) }.getOrNull() ?: return
         Clients.PLAYERS = list
@@ -66,6 +70,7 @@ object Remote {
 
     /** the releases of [tag]'s line on GitHub, newest first, with what each one changed; null when GitHub can't be reached */
     suspend fun releaseNotes(tag: String = "app-v"): List<Notes>? {
+        if (RELEASES_URL.isEmpty()) return null
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val list = runCatching { parse(text).arr }.getOrNull() ?: return null
         return list.filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
@@ -122,6 +127,7 @@ object Remote {
 
     /** the same, with [pick] choosing the file by its name */
     suspend fun newerReleaseWhere(tag: String, current: String, pick: ((String) -> Boolean)?): Release? {
+        if (RELEASES_URL.isEmpty()) return null
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val best = runCatching { parse(text).arr }.getOrNull().orEmpty()
             .filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
@@ -130,7 +136,7 @@ object Remote {
         val v = best.at("tag_name").str!!.removePrefix(tag)
         if (version(v) <= version(current)) return null
         val file = pick?.let { p -> best.at("assets").arr.firstOrNull { it.at("name").str?.let(p) == true }?.at("browser_download_url").str }
-        return Release(v, best.at("html_url").str ?: "https://github.com/biolend83/tubehaus/releases", file, whatsNew(best.at("body").str ?: ""))
+        return Release(v, best.at("html_url").str ?: (LiminalProject.SOURCE_URL + "/releases"), file, whatsNew(best.at("body").str ?: ""))
     }
 
     /** "0.3.10" → comparable, so 0.3.10 sorts after 0.3.9 */

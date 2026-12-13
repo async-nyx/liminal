@@ -1,0 +1,24 @@
+# Liminal: the scripts the iOS app pins by SHA-256 (common/core ScriptPins) and the bundled
+# resources keep LF line ends on every checkout, so their bytes are the same on Windows and macOS.
+*.js     text eol=lf
+*.mjs    text eol=lf
+*.kt     text eol=lf
+*.kts    text eol=lf
+*.swift  text eol=lf
+*.plist  text eol=lf
+*.xcprivacy text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.md     text eol=lf
+*.txt    text eol=lf
+*.json   text eol=lf
+gradlew  text eol=lf
+*.properties text eol=lf
+*.py     text eol=lf
+*.toml   text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+*.bat    text eol=crlf
+*.png    binary
+*.jar    binary
+*.ttf    binary

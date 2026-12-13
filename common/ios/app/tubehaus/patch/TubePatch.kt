@@ -1,8 +1,7 @@
 package app.tubehaus.patch
 
-import app.tubehaus.engine.Engine
-import app.tubehaus.engine.Net
-import app.tubehaus.engine.Sys
+import app.liminal.core.ScriptPins
+
 import app.tubehaus.engine.SysLock
 import app.tubehaus.engine.parse
 import kotlinx.serialization.json.JsonArray
@@ -25,27 +24,26 @@ import kotlin.concurrent.Volatile
  * [call] first (the TubePatch compiler plugin puts that call in); when patch.js has a
  * replacement for it, the JavaScript runs and its answer is returned instead.
  *
- * patch.js: built into the app, or in Files → On My iPad → TubeHaus, whichever has the higher
- * PATCH_VERSION; a newer one from GitHub replaces the folder's copy (checked every six hours).
+ * Liminal hardening (Phase 3.1, F-02 F-04): only the patch.js built into the app is loaded, and only
+ * when its SHA-256 is the audited one pinned in [ScriptPins] (PATCH_VERSION 0: no replacements).
+ * Nothing comes from GitHub or from the Files folder, so the on-screen text and the patchable
+ * functions can't be changed from outside a reviewed build.
  * It defines PATCHES = { "app.tubehaus.ui.compact": function (n) { ... }, ... }, keyed by the
  * function's full name. A replacement that throws, or answers with the wrong kind of value, is
  * ignored and the function runs as built.
  */
 object TubePatch {
-    private const val UPDATE_URL = "https://raw.githubusercontent.com/biolend83/tubehaus/ios-app/ios/patch/patch.js"
-    private const val CHECK_EVERY_MS = 6 * 3_600_000L
-
     private val lock = SysLock()
     private var ctx: JSContext? = null
     /** the functions the loaded patch replaces: every other call returns at once */
     @Volatile private var ids: Set<String> = emptySet()
-    private var lastCheck = 0L
     var version = 0
         private set
 
-    private val folderFile get() = Engine.folder + "/patch.js"
     private fun read(path: String): String? = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
-    private fun builtIn(): String? = NSBundle.mainBundle.pathForResource("patch", "js")?.let(::read)
+    /** the built-in patch.js, only when it is byte for byte the pinned, audited file */
+    private fun builtIn(): String? = NSBundle.mainBundle.pathForResource(ScriptPins.PATCH_FILE, "js")?.let(::read)
+        ?.takeIf { ScriptPins.matches(it.encodeToByteArray(), ScriptPins.PATCH_SHA256) }
     private fun versionOf(src: String?): Int = src?.let { Regex("var PATCH_VERSION = (\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: -1
 
     private fun start(src: String): Pair<JSContext, Set<String>>? {
@@ -57,10 +55,9 @@ object TubePatch {
         return c to parse(keys).let { it as? JsonArray }.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
     }
 
-    /** loads the patch to use; called at start and after an update */
+    /** loads the built-in patch; called once at start */
     fun load() = lock.run {
-        val candidates = listOfNotNull(read(folderFile), builtIn()).sortedByDescending(::versionOf)
-        for (src in candidates) {
+        for (src in listOfNotNull(builtIn())) {
             val (c, keys) = start(src) ?: continue
             ctx = c; ids = keys; version = versionOf(src)
             return@run
@@ -115,17 +112,5 @@ object TubePatch {
             } ?: NotPatched
             else -> NotPatched          // a type JavaScript can't make: the function runs as built
         }
-    }
-
-    /** every six hours at most: a newer patch.js from GitHub into the folder, then loaded */
-    suspend fun update(force: Boolean = false) {
-        val now = Sys.nowMs()
-        if (!force && now - lastCheck < CHECK_EVERY_MS) return
-        lastCheck = now
-        val text = runCatching { Net.get(UPDATE_URL) }.getOrNull() ?: return
-        if (versionOf(text) <= maxOf(version, versionOf(read(folderFile)), versionOf(builtIn()))) return
-        if (start(text) == null) return
-        runCatching { with(okio.Path.Companion) { folderFile.toPath() }.let { p -> okio.FileSystem.SYSTEM.write(p) { writeUtf8(text) } } }
-        load()
     }
 }

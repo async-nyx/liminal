@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import app.liminal.core.LiminalProject
+
 import kotlin.concurrent.Volatile
 import app.tubehaus.engine.Sys
 import app.tubehaus.engine.readTextOrNull
@@ -162,6 +164,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         val set = store.settings.value
         // iOS: installed by hand (Sideloadly, AltStore), so a newer version opens its release page; the engine's fixes come here too
         if (!now && (!set.checkUpdates || Sys.nowMs() - set.checkedAt < 10 * 60_000L)) return
+        // Liminal: no release channel of its own yet, so nothing is asked of anyone (never upstream)
+        if (!LiminalProject.updatesConfigured) { if (!quiet) toast(tr("Updates come with a new build of Liminal")); return }
         scope.launch {
             store.settings.update { it.copy(checkedAt = Sys.nowMs()) }
             Remote.refreshClients()
@@ -180,7 +184,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
             }
             val r = Remote.newerReleaseWhere("app-v", VERSION, pick)
             if (r != null && (now || r.version != store.settings.value.skipVersion)) update = r
-            else if (!quiet) toast(tr("TubeHaus is up to date"))
+            else if (!quiet) toast(tr("Liminal is up to date"))
         }
     }
 
@@ -205,16 +209,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
      * not over another dialog.
      */
     fun inviteToDiscordSoon() {
-        val s = store.settings.value
-        if (s.discordAsked || s.kids || platform.tv) return
-        scope.launch {
-            kotlinx.coroutines.delay(60_000)
-            val l = store.lib.value
-            val now = store.settings.value
-            if (now.discordAsked || now.kids || (l.hist.size < 10 && l.subs.size < 10)) return@launch
-            if (update != null || whatsNew != null || reminder != null) return@launch
-            discord = true
-        }
+        // Liminal: no community invitations inside the app (the Discord dialog never opens)
     }
 
     /** the release notes on screen (WhatsNewDialog); empty while they load */
@@ -484,18 +479,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
      * with a link to star the project on GitHub. Not on TVs (no browser to open it), never again after.
      */
     fun starNote(cast: Boolean = false) {
-        val s = store.settings.value
-        if (s.starAsked || platform.tv) return
-        if (!cast) {
-            store.settings.update { it.copy(watchedCount = it.watchedCount + 1) }
-            if (s.watchedCount + 1 < 5) return
-        }
-        store.settings.update { it.copy(starAsked = true) }
-        scope.launch {
-            val r = snackbar.showSnackbar(tr("Enjoying TubeHaus? A star on GitHub helps others find it."), actionLabel = tr("Star"),
-                withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
-            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) platform.openExternal("https://github.com/biolend83/tubehaus")
-        }
+        // Liminal: no promotion of any project inside the app
     }
 }
 

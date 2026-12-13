@@ -15,6 +15,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
+import platform.Foundation.stringWithContentsOfFile
 import platform.Foundation.stringWithContentsOfURL
 import platform.Foundation.writeToURL
 import platform.UIKit.UIActivityViewController
@@ -149,12 +150,14 @@ class IosPlatform : Platform {
     // the app draws full screen itself; iOS keeps the clock and battery over the video unless told
     override fun setFullscreen(on: Boolean) = hideBars(on)
 
+    override fun bundledText(name: String): String? =
+        platform.Foundation.NSBundle.mainBundle.pathForResource(name.substringBeforeLast('.'), name.substringAfterLast('.'))
+            ?.let { NSString.stringWithContentsOfFile(it, NSUTF8StringEncoding, null) }
+
     override fun engineVersion(): Int = app.tubehaus.engine.Engine.inUse()
-    override suspend fun updateEngine(): Int {
-        val r = app.tubehaus.engine.Engine.update(force = true)
-        runCatching { app.tubehaus.patch.TubePatch.update(force = true) }
-        return r
-    }
+    // Liminal (F-01, F-05): the engine is the pinned, audited one built into this app; it changes only
+    // with a new build. -2 tells Settings so (no download is ever tried)
+    override suspend fun updateEngine(): Int = -2
 
     override fun brightness(): Float = UIScreen.mainScreen.brightness.toFloat()
     override fun setBrightness(v: Float) { UIScreen.mainScreen.brightness = v.toDouble().coerceIn(0.0, 1.0) }

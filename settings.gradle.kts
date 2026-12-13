@@ -13,12 +13,15 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "tubehaus-app"
-include(":android", ":desktop")
-// the iPad app needs Xcode, so it is only part of the build on a Mac
+rootProject.name = "liminal-native"
+// security regression tests (any OS): ./gradlew :verify:test
+include(":verify")
+// the Windows/desktop UI playground: development only, never part of the iOS app (playground/README.md)
+include(":playground")
+// the iPhone/iPad app needs Xcode, so it is only part of the build on a Mac
 if (System.getProperty("os.name").startsWith("Mac") && file("ios/build.gradle.kts").exists()) {
     include(":ios")
-    // TubePatch's compiler plugin, used by the iPad build (ios/patch)
+    // TubePatch's compiler plugin, used by the iOS build (ios/patch)
     include(":tubepatch-plugin")
     project(":tubepatch-plugin").projectDir = file("ios/patch/plugin")
 }

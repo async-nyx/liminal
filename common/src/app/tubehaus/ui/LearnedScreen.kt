@@ -91,7 +91,7 @@ fun LearnedScreen(app: AppState) {
                     TextButton(onClick = { naming = true }) { Text(tr("New profile")) }
                     TextButton(onClick = {
                         app.platform.openTextFile { text ->
-                            if (text != null && importProfile(app, text) == null) app.toast(tr("This file isn't a TubeHaus profile"))
+                            if (text != null && importProfile(app, text) == null) app.toast(tr("This file isn't a Liminal profile"))
                         }
                     }) { Text(tr("Import a profile")) }
                 }
@@ -99,7 +99,7 @@ fun LearnedScreen(app: AppState) {
             if (names.size > 1) item { SectionTitle(tr("Profile: {p}").replace("{p}", profileLabel(st.profile))) }
             item {
                 Column(Modifier.padding(16.dp)) {
-                    Text(tr("What TubeHaus learned about you"), style = MaterialTheme.typography.titleLarge)
+                    Text(tr("What Liminal learned about you"), style = MaterialTheme.typography.titleLarge)
                     Text(
                         if (synced) tr("Learned on {s} from what you watch on all your devices, and kept there. Old tastes fade by themselves. Start over clears it there too.")
                             .replace("{s}", st.server.substringAfter("://"))
@@ -166,7 +166,7 @@ fun LearnedScreen(app: AppState) {
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text(tr("Forget everything TubeHaus learned?")) },
+        title = { Text(tr("Forget everything Liminal learned?")) },
         text = { Text(tr("Your subscriptions, history and playlists stay.")) },
         confirmButton = { TextButton(onClick = { Learn.reset(app.store); RecSync.reset(app.store); app.rec.clearCache(); confirm = false }) { Text(tr("Start over")) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },

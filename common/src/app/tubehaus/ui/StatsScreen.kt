@@ -87,7 +87,7 @@ class MonthSum(val month: String, val video: Long, val music: Long, val started:
 
 /** where watch time goes: nowhere, or (synced with the server's account) how long each video was watched, to it */
 fun watchTimeNote(s: Settings) =
-    if (RecSync.on(s)) tr("Watch time is counted on this device only. How long you watched each video goes to your own TubeHaus server for your recommendations, nowhere else. Pausing watch history pauses both.")
+    if (RecSync.on(s)) tr("Watch time is counted on this device only. How long you watched each video goes to your own Liminal server for your recommendations, nowhere else. Pausing watch history pauses both.")
     else tr("Watch time is counted on this device only and is never sent anywhere. Pausing watch history pauses it too.")
 
 fun monthSums(st: WatchStats): List<MonthSum> =

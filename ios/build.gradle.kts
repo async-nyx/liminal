@@ -1,4 +1,5 @@
-// The iPad app: the shared sources (common/src) plus their iOS pieces (common/ios) and the iOS
+// Liminal for iPhone and iPad: the shared sources (common/src), the pure-Kotlin security code
+// (common/core, also tested on any OS by :verify), their iOS pieces (common/ios) and the iOS
 // platform (src), compiled with Kotlin/Native into one static framework. Xcode (ios/app) only
 // wraps it in an app; see .github/workflows/ios.yml.
 plugins {
@@ -18,7 +19,7 @@ kotlin {
     // check); iosX64: the simulator on an Intel Mac
     listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach {
         it.binaries.framework {
-            baseName = "TubeHausKit"
+            baseName = "LiminalKit"
             isStatic = true
         }
     }
@@ -32,7 +33,7 @@ kotlin {
     }
     sourceSets {
         iosMain {
-            kotlin.srcDirs("../common/src", "../common/ios", "src")
+            kotlin.srcDirs("../common/src", "../common/core", "../common/ios", "src")
             dependencies {
                 implementation(compose.runtime)
                 implementation(compose.foundation)

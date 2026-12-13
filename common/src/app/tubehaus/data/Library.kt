@@ -258,7 +258,7 @@ data class Settings(
     /** whose these are: the account as the server names it ("" on one without accounts); null while not known */
     val recAccount: String? = null,
     /** once a day: a newer app version, and the stream client list (engine/Remote.kt) */
-    val checkUpdates: Boolean = true,
+    val checkUpdates: Boolean = false,
     /** text size: 1 normal, up to 1.5 */
     val textScale: Float = 1f,
     /** search results as a grid of cards on wide screens (a list by default) */
@@ -323,14 +323,14 @@ data class Settings(
      *  screen (YouTube's app) and off with a mouse (YouTube's website) (ui/PlayerControls.kt progressLine, #327) */
     val progressLine: Boolean? = null,
     /** DeArrow: titles (and with [dearrowThumbs] thumbnails) people chose instead of clickbait */
-    val dearrow: Boolean = true,
+    val dearrow: Boolean = false,
     val dearrowThumbs: Boolean = true,
     /** your own AI for asking about a video (#314): an OpenAI-style chat address, its key and model; "" = off (engine/AiAssist.kt) */
     val aiUrl: String = "",
     val aiKey: String = "",
     val aiModel: String = "",
     /** the dislike count under a video (Return YouTube Dislike's estimate) */
-    val showDislikes: Boolean = true,
+    val showDislikes: Boolean = false,
     /** SponsorBlock: the parts people marked in videos; the kinds in [sponsorCats] are skipped by themselves */
     val sponsor: Boolean = true,
     val sponsorCats: List<String> = listOf("sponsor", "selfpromo", "interaction"),

@@ -1,5 +1,8 @@
 package app.tubehaus.engine
 
+import app.liminal.core.BridgePolicy
+import app.liminal.core.ScriptPins
+
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -14,46 +17,36 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import platform.Foundation.NSBundle
-import platform.Foundation.NSDocumentDirectory
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
-import platform.Foundation.NSUserDomainMask
 import platform.Foundation.stringWithContentsOfFile
 import platform.JavaScriptCore.JSContext
 import platform.JavaScriptCore.JSValue
 
 /**
- * The iPad's YouTube engine lives in JavaScript (ios/engine/engine.js), so it can be replaced
- * without reinstalling the app. This runs it in Apple's JavaScriptCore and answers what it asks
- * for: HTTP requests (through Net), and the visitor identity (InnerTube, as on the other platforms).
+ * The YouTube engine lives in JavaScript (ios/engine/engine.js). This runs it in Apple's
+ * JavaScriptCore and answers what it asks for: HTTP requests (through Net), and the visitor
+ * identity (InnerTube, as on the other platforms).
  *
- * Which engine.js: the one built into the app, or the one in Files → On My iPad → TubeHaus,
- * whichever has the higher ENGINE_VERSION (the folder's on a tie). That folder copy is replaced
- * by a newer one from GitHub, checked every six hours ([update]); one put there by hand is used too.
+ * Liminal hardening (Phase 3.1, F-01 F-04 F-05): only the engine.js built into the app is run, and
+ * only when its SHA-256 is the audited one pinned in [ScriptPins]. Nothing is downloaded from GitHub
+ * and nothing is read from the app's Documents folder (Files), so neither upstream nor a file put
+ * there can change what runs. A newer engine reaches the app only in a new, reviewed build (later:
+ * the Liminal-signed channel, common/core UpdateChannel, not active in this build).
+ *
+ * The engine has no native objects in its context: it can only queue requests that [answer]
+ * handles, and every HTTP request is checked by [BridgePolicy] first (F-03).
  */
 object Engine {
-    private const val UPDATE_URL = "https://raw.githubusercontent.com/biolend83/tubehaus/ios-app/ios/engine/engine.js"
-    private const val CHECK_EVERY_MS = 6 * 3_600_000L
-
     private val lock = Mutex()
     private var ctx: JSContext? = null
     private var nextCall = 0
-    private var lastCheck = 0L
 
     /** the engine in use, for Settings: its version and where it came from */
     var version = 0
         private set
     var source = ""
         private set
-
-    /** Files → On My iPad → TubeHaus: the app's Documents folder, which Files shows under the app's name */
-    val folder: String by lazy {
-        val docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String ?: ""
-        docs.also { NSFileManager.defaultManager.createDirectoryAtPath(it, true, null, null) }
-    }
-    private val folderFile get() = "$folder/engine.js"
 
     private fun read(path: String): String? = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
     private fun versionOf(src: String?): Int = src?.let { Regex("var ENGINE_VERSION = (\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: -1
@@ -67,19 +60,15 @@ object Engine {
         return c.takeIf { ok && c.exception == null }
     }
 
+    /** the built-in engine, run only when it is byte for byte the pinned, audited file */
     private fun load(): JSContext {
-        val builtIn = NSBundle.mainBundle.pathForResource("engine", "js")?.let(::read)
-        val mine = read(folderFile)
-        val order = listOfNotNull(
-            mine?.let { Triple(it, versionOf(it), "folder") },
-            builtIn?.let { Triple(it, versionOf(it), "built-in") },
-        ).sortedByDescending { it.second }
-        for ((src, v, from) in order) {
-            val c = start(src) ?: continue          // a broken file in the folder: fall back to the built-in one
-            version = v; source = from
-            return c
-        }
-        throw YtError("The YouTube engine is missing", YtError.Kind.OTHER)
+        val src = NSBundle.mainBundle.pathForResource(ScriptPins.ENGINE_FILE, "js")?.let(::read)
+            ?: throw YtError("The YouTube engine is missing", YtError.Kind.OTHER)
+        if (!ScriptPins.matches(src.encodeToByteArray(), ScriptPins.ENGINE_SHA256))
+            throw YtError("The YouTube engine failed its integrity check", YtError.Kind.OTHER)
+        val c = start(src) ?: throw YtError("The YouTube engine didn't start", YtError.Kind.OTHER)
+        version = versionOf(src); source = "built-in"
+        return c
     }
 
     private fun JSContext.run(js: String): String? {
@@ -157,42 +146,24 @@ object Engine {
         "sleep" -> { kotlinx.coroutines.delay((r.at("ms").long ?: 0L).coerceIn(0L, 10_000L)); "{}" }
         "http" -> try {
             val headers = r.at("headers").obj?.mapValues { (_, v) -> v.str ?: "" } ?: emptyMap()
-            val url = r.at("url").str ?: ""
-            val send: suspend () -> Pair<Int, String> = { Net.raw(r.at("method").str ?: "GET", url, headers, r.at("body").str) }
-            // YouTube's own API: wait and retry when it says "too many requests" (Backoff)
-            val (status, body) = if (url.startsWith("https://www.youtube.com/youtubei/")) Backoff.retryStatus(send) else send()
-            buildJsonObject { put("status", status); put("body", body) }.toString()
+            when (val v = BridgePolicy.check(r.at("method").str ?: "GET", r.at("url").str ?: "", headers, r.at("body").str)) {
+                is BridgePolicy.Verdict.Deny -> {
+                    Diag.note("engine", "request refused: " + v.reason)
+                    buildJsonObject { put("error", "refused by Liminal: " + v.reason) }.toString()
+                }
+                is BridgePolicy.Verdict.Allow -> {
+                    val send: suspend () -> Pair<Int, String> = { Net.engineRequest(v.method, v.url, v.headers, r.at("body").str) }
+                    // YouTube's own API: wait and retry when it says "too many requests" (Backoff)
+                    val (status, body) = if (v.url.startsWith("https://www.youtube.com/youtubei/")) Backoff.retryStatus(send) else send()
+                    buildJsonObject { put("status", status); put("body", body) }.toString()
+                }
+            }
         } catch (e: Exception) {
             buildJsonObject { put("error", e.message ?: "network error") }.toString()
         }
         else -> buildJsonObject { put("error", "unknown request") }.toString()
     }
 
-    /**
-     * Every six hours at most: a newer engine.js from GitHub goes into the folder and is used
-     * from the next call. A file that doesn't load as an engine is never saved.
-     */
-    suspend fun update(): Int = update(force = false)
-
-    /**
-     * [force]: now, from Settings, past GitHub's few-minute cache. The new version when one was put
-     * in, 0 when the one here is the newest, -1 when GitHub couldn't be reached (or sent a broken file).
-     */
-    suspend fun update(force: Boolean): Int {
-        val now = Sys.nowMs()
-        if (!force && now - lastCheck < CHECK_EVERY_MS) return 0
-        lastCheck = now
-        val text = runCatching { Net.get(if (force) "$UPDATE_URL?t=$now" else UPDATE_URL) }.getOrNull() ?: return -1
-        val v = versionOf(text)
-        if (v < 0) return -1
-        if (v <= inUse()) return 0
-        if (start(text) == null) return -1
-        runCatching { okio.Path.Companion.run { folderFile.toPath() }.writeText(text) }
-        lock.withLock { ctx = null }
-        version = v; source = "folder"
-        return v
-    }
-
-    /** the version used for the next call: the loaded one, or the higher of the folder's and the built-in */
-    fun inUse(): Int = maxOf(version, versionOf(read(folderFile)), versionOf(NSBundle.mainBundle.pathForResource("engine", "js")?.let(::read)))
+    /** the version of the engine in use: the built-in, pinned one (there is no other) */
+    fun inUse(): Int = if (version > 0) version else ScriptPins.ENGINE_VERSION
 }

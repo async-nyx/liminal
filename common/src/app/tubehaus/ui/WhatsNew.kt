@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import app.liminal.core.LiminalProject
+
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,14 +48,15 @@ fun WhatsNewDialog(app: AppState, notes: List<Remote.Notes>) {
                 items(notes, key = { it.version }) { n ->
                     // focusable: a TV remote moves through the versions, and the list scrolls with it
                     Column(Modifier.fillMaxWidth().focusable().padding(bottom = 16.dp)) {
-                        NoteLines(n.lines, head = "TubeHaus ${n.version}")
+                        NoteLines(n.lines, head = "Liminal ${n.version}")
                     }
                 }
             }
         },
         confirmButton = { TextButton(modifier = Modifier.focusRequester(first), onClick = { app.whatsNew = null }) { Text(tr("Close")) } },
         dismissButton = {
-            TextButton(onClick = { app.platform.openExternal("https://github.com/biolend83/tubehaus/releases"); app.whatsNew = null }) { Text(tr("All releases")) }
+            if (LiminalProject.SOURCE_URL.isNotEmpty())
+                TextButton(onClick = { app.platform.openExternal(LiminalProject.SOURCE_URL + "/releases"); app.whatsNew = null }) { Text(tr("All releases")) }
         },
     )
 }

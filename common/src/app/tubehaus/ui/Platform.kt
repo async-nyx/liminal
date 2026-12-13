@@ -77,6 +77,8 @@ interface Platform {
     val canOpenFolderFiles: Boolean get() = false
     fun openFolderFiles(done: (List<Pair<String, String>>) -> Unit) { done(emptyList()) }
     fun setFullscreen(on: Boolean)
+    /** Liminal: a text file built into the app (THIRD-PARTY-NOTICES.txt for About → Licenses); null where there is none */
+    fun bundledText(name: String): String? = null
     /** the video about to go full screen is taller than wide: a phone stays upright for it (#158) */
     fun fullscreenPortrait(portrait: Boolean) {}
     /**

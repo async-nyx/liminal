@@ -166,7 +166,7 @@ class ServerCast(private val app: AppState) {
                 val id = s.at("id").str ?: return@mapNotNull null
                 // only the screens that can be driven from here (the apps: "remote"); an older server doesn't say it
                 if (id == me || !s.at("remote").bool) null
-                else ServerScreen(id, s.at("name").str ?: "TubeHaus", s.at("tv").bool, s.at("mine").bool)
+                else ServerScreen(id, s.at("name").str ?: "Liminal", s.at("tv").bool, s.at("mine").bool)
             }.sortedWith(compareByDescending<ServerScreen> { it.mine }.thenByDescending { it.tv })
         } catch (e: CancellationException) {
             throw e
@@ -209,7 +209,7 @@ fun ServerScreenRows(app: AppState, pick: (ServerScreen) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.name, style = MaterialTheme.typography.titleSmall)
-                Text(tr(if (d.mine) "Through your TubeHaus server" else "Another account, through your TubeHaus server"), style = MaterialTheme.typography.labelSmall,
+                Text(tr(if (d.mine) "Through your Liminal server" else "Another account, through your Liminal server"), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -251,7 +251,7 @@ class ServerLink(private val app: AppState, private val screen: ServerScreen) : 
             } catch (e: Exception) {
                 // gone from the server (closed there, or another account took it back): give up after a while
                 misses += if (e is HttpError && e.code == 404) 3 else 1
-                if (misses >= 15 && !left) { lost.value = "TubeHaus was closed there"; return@launch }
+                if (misses >= 15 && !left) { lost.value = "Liminal was closed there"; return@launch }
                 continue
             }
             misses = 0
@@ -336,6 +336,6 @@ class ServerLink(private val app: AppState, private val screen: ServerScreen) : 
     override fun View(modifier: Modifier) = CastingView(device, modifier)
 
     companion object {
-        fun deviceOf(s: ServerScreen) = CastDevice(s.id, s.name, if (s.mine) "TubeHaus" else tr("Another account"), "", 0)
+        fun deviceOf(s: ServerScreen) = CastDevice(s.id, s.name, if (s.mine) "Liminal" else tr("Another account"), "", 0)
     }
 }

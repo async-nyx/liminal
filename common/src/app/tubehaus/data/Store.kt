@@ -1,5 +1,8 @@
 package app.tubehaus.data
 
+import app.liminal.core.PinGuard
+import app.liminal.core.PinHash
+
 import app.tubehaus.engine.Diag
 import app.tubehaus.engine.Video
 import app.tubehaus.engine.str
@@ -39,11 +42,18 @@ val storeJson = Json { ignoreUnknownKeys = true; encodeDefaults = false; explici
 
 /** One JSON file kept in memory as a StateFlow and written back (atomically) shortly after each change. */
 @OptIn(FlowPreview::class)
-class JsonFile<T>(private val file: Path, private val ser: KSerializer<T>, private val empty: T, scope: CoroutineScope) {
+class JsonFile<T>(
+    private val file: Path, private val ser: KSerializer<T>, private val empty: T, scope: CoroutineScope,
+    /** Liminal (F-07): fields kept in [Secrets.vault] instead of the file, under "<keyOf(path)>#<field>" */
+    private val secrets: SecretFields<T>? = null,
+    private val keyOf: (Path) -> String = { it.name },
+) {
     // a getter, not a field: load() runs in the first initializer below, before fields after it are set
     private val fs: FileSystem get() = FileSystem.SYSTEM
     // the debounced save (a background thread) and flushNow (the main one) may meet
     private val writing = SysLock()
+    /** the file still had secrets in it (written by an older version): written again without them */
+    private var migrate = false
     private val flow = MutableStateFlow(load() ?: empty)
     val state: StateFlow<T> get() = flow
     val value: T get() = flow.value
@@ -54,10 +64,41 @@ class JsonFile<T>(private val file: Path, private val ser: KSerializer<T>, priva
         flow.drop(1).debounce(400).onEach { v ->
             for (i in 1..5) { if (trySave(v)) break; delay(300L * i) }
         }.launchIn(scope)
+        if (migrate) trySave(flow.value)
+    }
+
+    /** [v] as read from [path], with its secrets put back from the vault */
+    private fun withSecrets(path: Path, v: T): T {
+        val s = secrets ?: return v
+        val vault = Secrets.vault ?: return v
+        if (s.take(v).second.isNotEmpty()) migrate = true
+        val key = keyOf(path)
+        return s.put(v, s.names.mapNotNull { n -> vault.read("$key#$n")?.let { n to it } }.toMap())
+    }
+
+    /** the text to write to [path] for [v]: its secrets go to the vault, the file gets empty strings (if the vault refused, they stay) */
+    private fun textFor(path: Path, v: T): String {
+        val s = secrets
+        val vault = Secrets.vault
+        if (s == null || vault == null) return storeJson.encodeToString(ser, v)
+        val (blank, found) = s.take(v)
+        val key = keyOf(path)
+        var ok = true
+        for (n in s.names) ok = vault.write("$key#$n", found[n]) && ok
+        if (!ok) Diag.note("store", "the Keychain refused a secret; it stays in the file for now")
+        return storeJson.encodeToString(ser, if (ok) blank else v)
+    }
+
+    /** a person who left: their secrets for [path] are deleted from the vault */
+    fun forgetSecrets(path: Path) {
+        val s = secrets ?: return
+        val vault = Secrets.vault ?: return
+        val key = keyOf(path)
+        for (n in s.names) vault.write("$key#$n", null)
     }
 
     private fun load(): T? = try {
-        if (fs.exists(file)) storeJson.decodeFromString(ser, fs.read(file) { readUtf8() }) else null
+        if (fs.exists(file)) withSecrets(file, storeJson.decodeFromString(ser, fs.read(file) { readUtf8() })) else null
     } catch (e: Exception) {
         // keep the unreadable file for the user instead of overwriting it with nothing
         runCatching { fs.copy(file, (file.toString() + ".broken-" + Sys.nowMs()).toPath()) }
@@ -67,7 +108,7 @@ class JsonFile<T>(private val file: Path, private val ser: KSerializer<T>, priva
     private fun save(v: T) = writing.run {
         file.parent?.let { fs.createDirectories(it) }
         val tmp = (file.toString() + ".tmp").toPath()
-        val text = storeJson.encodeToString(ser, v)
+        val text = textFor(file, v)
         fs.write(tmp) { writeUtf8(text) }
         try {
             fs.atomicMove(tmp, file)
@@ -90,7 +131,7 @@ class JsonFile<T>(private val file: Path, private val ser: KSerializer<T>, priva
 
     /** a copy of what's in it, written to [to] (another person's folder, see Store.switchPerson) */
     fun copyTo(to: Path) {
-        val text = storeJson.encodeToString(ser, flow.value)
+        val text = textFor(to, flow.value)
         to.parent?.let { fs.createDirectories(it) }
         fs.write(to) { writeUtf8(text) }
     }
@@ -98,7 +139,7 @@ class JsonFile<T>(private val file: Path, private val ser: KSerializer<T>, priva
     /** what [from] holds (nothing there: empty) in place of what it held; saved to its own file shortly */
     fun takeFrom(from: Path) {
         flow.value = try {
-            if (fs.exists(from)) storeJson.decodeFromString(ser, fs.read(from) { readUtf8() }) else empty
+            if (fs.exists(from)) withSecrets(from, storeJson.decodeFromString(ser, fs.read(from) { readUtf8() })) else empty
         } catch (e: Exception) { empty }
         trySave(flow.value)
     }
@@ -112,8 +153,12 @@ data class People(
     /** everyone, the first person included (as [firstName]) */
     val names: List<String> = emptyList(),
     val firstName: String = "",
-    /** person id -> their PIN, hashed (Store.pinHash); someone without one is picked with no question */
+    /** person id -> their PIN, hashed (Store.pinHash); someone without one is picked with no question.
+     *  Liminal: kept in the Keychain on iOS (PeopleSecrets), so the file holds an empty map there */
     val pins: Map<String, String> = emptyMap(),
+    /** Liminal (F-08): wrong PINs in a row per person, and when the last one was (PinGuard) */
+    val pinFails: Map<String, Int> = emptyMap(),
+    val pinFailedAt: Map<String, Long> = emptyMap(),
     /** phones and computers: ask who is watching when the app opens (a TV always asks) */
     val askOnOpen: Boolean = false,
 )
@@ -127,10 +172,12 @@ data class SyncOp(val path: String, val body: JsonObject, val key: String = "")
 
 /** The app's data: library, learned taste and settings, each in its own file. */
 class Store(dir: Path) {
+    /** Liminal (F-07): a file's key in the vault is its path under the data folder ("settings.json", "people/p1/settings.json") */
+    private val secretKey: (Path) -> String = { p -> p.toString().replace('\\', '/').removePrefix(dir.toString().replace('\\', '/')).trimStart('/') }
     private val scope = CoroutineScope(SupervisorJob() + Sys.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Diag.note("store", e) })
     val lib = JsonFile(dir / "library.json", Library.serializer(), Library(), scope)
     val taste = JsonFile(dir / "taste.json", Taste.serializer(), Taste(), scope)
-    val settings = JsonFile(dir / "settings.json", Settings.serializer(), Settings(), scope)
+    val settings = JsonFile(dir / "settings.json", Settings.serializer(), Settings(), scope, SettingsSecrets, secretKey)
     /**
      * Incognito (#416): until it's switched off or the app closes, nothing watched or searched is remembered
      * (history, resume points, watch time, recommendations); subscribing, likes and playlists still work
@@ -150,7 +197,7 @@ class Store(dir: Path) {
     val stats = JsonFile(dir / "stats.json", WatchStats.serializer(), WatchStats(), scope)
     /** the music tab's recent songs, searches and pages */
     val music = JsonFile(dir / "music.json", MusicData.serializer(), MusicData(), scope)
-    val people = JsonFile(dir / "people.json", People.serializer(), People(), scope)
+    val people = JsonFile(dir / "people.json", People.serializer(), People(), scope, PeopleSecrets, secretKey)
     private val base = dir
     /** what each person has of their own; the channel pictures stay shared */
     private val own get() = listOf(lib to "library.json", taste to "taste.json", settings to "settings.json", profiles to "profiles.json",
@@ -185,17 +232,37 @@ class Store(dir: Path) {
     }
 
     fun hasPin(id: String) = people.value.pins[id] != null
-    fun pinOk(id: String, pin: String) = people.value.pins[id].let { it == null || it == pinHash(id, pin) }
+
+    /** Liminal (F-08): milliseconds before [id]'s next PIN try is allowed (0: now), after wrong ones */
+    fun pinWait(id: String): Long = people.value.let { p -> PinGuard.remaining(p.pinFails[id] ?: 0, p.pinFailedAt[id] ?: 0L, Sys.nowMs()) }
+
+    /**
+     * Whether [pin] is [id]'s PIN. Liminal (F-08): salted PBKDF2 (PinHash), and while [pinWait] isn't 0 every try
+     * is refused unchecked. A right PIN in the old TubeHaus format is stored again in the new one.
+     */
+    fun pinOk(id: String, pin: String): Boolean {
+        val stored = people.value.pins[id] ?: return true
+        if (pinWait(id) > 0) return false
+        val ok = PinHash.verify(id, pin, stored)
+        people.update { p ->
+            if (ok) p.copy(pinFails = p.pinFails - id, pinFailedAt = p.pinFailedAt - id,
+                pins = if (PinHash.isCurrent(stored)) p.pins else p.pins + (id to pinHash(id, pin)))
+            else p.copy(pinFails = p.pinFails + (id to (p.pinFails[id] ?: 0) + 1), pinFailedAt = p.pinFailedAt + (id to Sys.nowMs()))
+        }
+        people.flushNow()
+        return ok
+    }
     /** a PIN for [id], or none ([pin] null) */
     fun setPin(id: String, pin: String?) {
-        people.update { p -> p.copy(pins = if (pin == null) p.pins - id else p.pins + (id to pinHash(id, pin))) }
+        people.update { p -> p.copy(pins = if (pin == null) p.pins - id else p.pins + (id to pinHash(id, pin)), pinFails = p.pinFails - id, pinFailedAt = p.pinFailedAt - id) }
         people.flushNow()
     }
-    private fun pinHash(id: String, pin: String) = app.tubehaus.engine.sha256("tubehaus-person:$id:$pin".encodeToByteArray()).hex()
+    private fun pinHash(id: String, pin: String) = PinHash.make(id, pin, kotlin.random.Random.Default.nextBytes(16))
 
     /** someone else on this device leaves: their folder is deleted (never the one using it now) */
     fun removePerson(id: String) {
         if (id == people.value.current) return
+        runCatching { settings.forgetSecrets(folder(id.ifEmpty { "_first" }) / "settings.json") }
         runCatching { FileSystem.SYSTEM.deleteRecursively(folder(id.ifEmpty { "_first" })) }
         people.update { p -> p.copy(names = p.names.filter { personId(it) != id }, pins = p.pins - id) }
         people.flushNow()

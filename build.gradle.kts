@@ -1,12 +1,8 @@
-// The app is one set of Kotlin sources (common/src) compiled twice: by the Android module
-// with Jetpack Compose and by the desktop module with Compose for Desktop. Both expose the
-// same androidx.compose.* API, so the screens, the YouTube engine and the library code are
-// written once and only the video player differs per platform. The iPad app (:ios, built on a
-// Mac) compiles the same sources with Kotlin/Native; Java-only pieces live in common/jvm and
-// their iOS twins in common/ios.
+// Liminal Native: one set of Kotlin sources (common/src) compiled with Kotlin/Native into the iOS
+// app (:ios, built on a Mac). common/core holds the pure-Kotlin security code (tested on any OS by
+// :verify); :playground compiles the same screens for the desktop JVM, for UI work on Windows only.
+// Forked from TubeHaus (biolend83/tubehaus, GPL-3.0); see NOTICE.md.
 plugins {
-    id("com.android.application") version "8.10.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.0" apply false
     id("org.jetbrains.kotlin.jvm") version "2.2.0" apply false
     id("org.jetbrains.kotlin.multiplatform") version "2.2.0" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.0" apply false

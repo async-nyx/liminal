@@ -1,0 +1,144 @@
+package app.liminal.core
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * Static security rules over the repository (Phase 3.1). Each one guards a finding of AUDIT-NATIVE-3.0.md
+ * or a Project Independence rule, so a change that brings the old behaviour back fails here, on any OS,
+ * before an IPA is built.
+ */
+class StaticChecksTest {
+    private val root = File(System.getProperty("liminal.root"))
+    private fun read(p: String) = File(root, p).readText()
+    private fun sources(vararg dirs: String, ext: Set<String> = setOf("kt", "swift")) =
+        dirs.flatMap { d -> File(root, d).walkTopDown().filter { it.isFile && it.extension in ext }.toList() }
+    private val appSources by lazy { sources("common/src", "common/ios", "common/core", "ios/src", "ios/app") }
+
+    @Test fun noUpstreamCodeOrUpdateEndpointInTheApp() {
+        val banned = listOf(
+            "raw.githubusercontent.com/biolend83", "api.github.com/repos/biolend83",
+            "ko-fi.com", "discord.gg", "SUPPORTERS.md",
+        )
+        for (f in appSources) {
+            val t = f.readLines().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
+            for (b in banned) if (b in t) fail("$b in ${f.relativeTo(root)}")
+        }
+    }
+
+    /** the repository may become public: no private-network addresses, local paths or key material in any text file */
+    @Test fun noPrivateNetworkOrPersonalDataInTheRepository() {
+        val skip = setOf("build", ".gradle", ".git", ".kotlin", ".idea")
+        val text = setOf("kt", "kts", "swift", "js", "mjs", "json", "yml", "yaml", "md", "txt", "plist", "properties", "py", "toml", "xcprivacy", "html")
+        val banned = listOf(
+            Regex("""\b192\.168\.\d{1,3}\.\d{1,3}\b"""), Regex("""\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"""),
+            Regex("""(?i)\b[A-Z]:\\Users\\"""), Regex("""(?i)\b[A-Z]:[\\/]Advanced_Learning_Code"""),
+            Regex("""-----BEGIN [A-Z ]*PRIVATE KEY-----"""),
+        )
+        root.walkTopDown().onEnter { it.name !in skip }.filter { it.isFile && it.extension in text }.forEach { f ->
+            val t = f.readText()
+            for (b in banned) b.find(t)?.let { fail("${f.relativeTo(root)} contains ${it.value.take(12)}…") }
+        }
+    }
+
+    @Test fun engineRunsOnlyThePinnedBuiltInCopy_F01_F04_F05() {
+        val e = read("common/ios/app/tubehaus/engine/Engine.kt")
+        assertFalse("NSDocumentDirectory" in e, "Engine reads the Documents folder again")
+        assertFalse("Net.get(" in e, "Engine downloads something again")
+        assertFalse(Regex("""fun update\(""").containsMatchIn(e), "Engine.update is back")
+        assertTrue("ScriptPins.matches(src.encodeToByteArray(), ScriptPins.ENGINE_SHA256)" in e, "engine hash check missing")
+        val p = read("common/ios/app/tubehaus/patch/TubePatch.kt")
+        assertFalse("Net." in p || "folderFile" in p || Regex("""fun update\(""").containsMatchIn(p), "TubePatch fetches or reads a folder again")
+        assertTrue("ScriptPins.PATCH_SHA256" in p, "patch hash check missing")
+        val m = read("ios/src/app/tubehaus/ios/Main.kt")
+        assertFalse("Engine.update" in m || "TubePatch.update" in m || "writeFolderNote" in m)
+    }
+
+    @Test fun everyEngineRequestGoesThroughTheBridgePolicy_F03() {
+        val e = read("common/ios/app/tubehaus/engine/Engine.kt")
+        assertTrue("BridgePolicy.check(" in e)
+        val n = read("common/ios/app/tubehaus/engine/Net.kt")
+        assertFalse("suspend fun raw(" in n, "the unrestricted Net.raw is back")
+        assertTrue("followRedirects = false" in n && "HTTPCookieStorage = null" in n)
+        // engineRequest is only called from Engine, after the policy
+        val callers = appSources.filter { "engineRequest(" in it.readText() }.map { it.name }.toSet()
+        assertEquals(setOf("Engine.kt", "Net.kt"), callers)
+    }
+
+    @Test fun infoPlistIsHardened_F04_F06() {
+        val p = read("ios/app/Info.plist")
+        assertFalse("NSAllowsArbitraryLoads" in p, "NSAllowsArbitraryLoads is back")
+        assertTrue(Regex("""<key>UIFileSharingEnabled</key>\s*<false/>""").containsMatchIn(p))
+        assertTrue(Regex("""<key>LSSupportsOpeningDocumentsInPlace</key>\s*<false/>""").containsMatchIn(p))
+        assertTrue(Regex("""<key>NSAllowsLocalNetworking</key>\s*<true/>""").containsMatchIn(p))
+        assertTrue("<string>liminal</string>" in p && "<string>Liminal</string>" in p)
+        assertFalse(Regex("""Usage(Description)?</key>""").containsMatchIn(p), "a new permission prompt appeared: review it")
+    }
+
+    @Test fun privacyManifestAndNoticesShip() {
+        val m = read("ios/app/PrivacyInfo.xcprivacy")
+        assertTrue(Regex("""<key>NSPrivacyTracking</key>\s*<false/>""").containsMatchIn(m))
+        assertTrue(Regex("""<key>NSPrivacyTrackingDomains</key>\s*<array/>""").containsMatchIn(m))
+        val y = read("ios/app/project.yml")
+        for (r in listOf("PrivacyInfo.xcprivacy", "THIRD-PARTY-NOTICES.txt", "KeychainVault.swift", "engine.js", "patch.js")) assertTrue(r in y, "$r not in project.yml")
+        assertFalse("biolend83" in y)
+        val n = read("ios/licenses/THIRD-PARTY-NOTICES.txt")
+        for (c in listOf("GNU GENERAL PUBLIC LICENSE", "googlevideo", "bgutils-js", "meriyah", "astring", "Unlicense", "Pretendard", "Apache License", "TubeHaus by biolend83"))
+            assertTrue(c in n, "$c missing from THIRD-PARTY-NOTICES.txt (run tools/notices.py)")
+    }
+
+    @Test fun playgroundNeverReachesTheIpa() {
+        assertFalse("playground" in read("ios/build.gradle.kts"))
+        assertFalse(Regex("(?i)playground|mock").containsMatchIn(read("ios/app/project.yml").lines().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")))
+        for (f in appSources) assertFalse("app.liminal.playground" in f.readText(), "${f.name} uses the playground")
+    }
+
+    @Test fun ciActionsArePinnedAndManual() {
+        val dir = File(root, ".github/workflows")
+        val files = dir.listFiles { f -> f.extension == "yml" }.orEmpty()
+        assertTrue(files.isNotEmpty())
+        for (f in files) {
+            val t = f.readLines().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
+            Regex("""uses:\s*(\S+)""").findAll(t).forEach { m ->
+                val ref = m.groupValues[1].substringAfter('@', "")
+                assertTrue(Regex("[0-9a-f]{40}").matches(ref), "${f.name}: ${m.groupValues[1]} is not pinned to a commit SHA")
+            }
+            assertFalse(Regex("""(?m)^\s*push:""").containsMatchIn(t), "${f.name} builds on push")
+            assertFalse("secrets." in t, "${f.name} uses secrets")
+        }
+    }
+
+    @Test fun gradleWrapperIsVerified() {
+        val w = read("gradle/wrapper/gradle-wrapper.properties")
+        assertTrue(Regex("distributionSha256Sum=[0-9a-f]{64}").containsMatchIn(w))
+    }
+
+    @Test fun secretsAreKeptOutOfTheJsonFiles_F07() {
+        val s = read("common/src/app/tubehaus/data/Secrets.kt")
+        for (f in listOf("serverPass", "serverToken", "serverHeaders", "aiKey")) assertTrue("\"$f\"" in s, "$f is not a vault field")
+        val st = read("common/src/app/tubehaus/data/Store.kt")
+        assertTrue("SettingsSecrets" in st && "PeopleSecrets" in st)
+        val k = read("ios/app/KeychainVault.swift")
+        assertTrue("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly" in k)
+        assertTrue("Secrets.shared.vault = KeychainVault()" in read("ios/app/App.swift"))
+    }
+
+    @Test fun hlsServerStaysLocalAndTokenised_F09() {
+        val s = read("common/ios/app/tubehaus/engine/Sabr.kt")
+        assertTrue("0x0100007Fu" in s, "the HLS server must bind 127.0.0.1")
+        assertFalse("INADDR_ANY" in s)
+        assertTrue("val key = token()" in s && "constantTimeEquals(q[\"t\"]" in s)
+        assertFalse("s.id + \"-\" + Sys.nowMs().toString(36)" in s, "the guessable key is back")
+    }
+
+    @Test fun thirdPartyServicesThatAreNotEssentialAreOptIn() {
+        val l = read("common/src/app/tubehaus/data/Library.kt")
+        assertTrue("val showDislikes: Boolean = false" in l, "Return YouTube Dislike must be opt-in")
+        assertTrue("val dearrow: Boolean = false" in l, "DeArrow must be opt-in")
+        assertTrue("val checkUpdates: Boolean = false" in l, "update checks must be opt-in")
+    }
+}

@@ -1,8 +1,8 @@
 import UIKit
 import UniformTypeIdentifiers
 
-// "Share → TubeHaus": a YouTube link (a video, a playlist, a channel) from the YouTube app, Safari
-// or a note opens in TubeHaus, through its own URL scheme (tubehaus://open?url=…). No screen of its own.
+// "Share → Liminal": a YouTube link (a video, a playlist, a channel) from the YouTube app, Safari
+// or a note opens in Liminal, through its own URL scheme (liminal://open?url=…). No screen of its own.
 final class ShareViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -22,7 +22,7 @@ final class ShareViewController: UIViewController {
             }
         }
         if let link = text.lazy.compactMap(youTubeLink).first,
-           var open = URLComponents(string: "tubehaus://open") {
+           var open = URLComponents(string: "liminal://open") {
             open.queryItems = [URLQueryItem(name: "url", value: link)]
             if let url = open.url { openApp(url) }
         }

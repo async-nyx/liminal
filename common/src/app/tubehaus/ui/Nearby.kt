@@ -367,7 +367,7 @@ fun RemoteDialog(app: AppState, id: String, close: () -> Unit) {
         text = {
             val now = d?.now
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                if (d == null) Text(tr("This device isn't answering. Is TubeHaus open on it, with Nearby devices on?"))
+                if (d == null) Text(tr("This device isn't answering. Is Liminal open on it, with Nearby devices on?"))
                 else if (now == null) Text(tr("Nothing is playing there."))
                 else {
                     Text(now.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -404,7 +404,7 @@ fun SendToDialog(app: AppState, v: Video, close: () -> Unit) {
         title = { Text(tr("Play on another device")) },
         text = {
             Column {
-                if (list.isEmpty()) Text(tr("No other TubeHaus found on this Wi-Fi. Open TubeHaus there and turn on Nearby devices in its settings."))
+                if (list.isEmpty()) Text(tr("No other Liminal found on this Wi-Fi. Open Liminal there and turn on Nearby devices in its settings."))
                 for (d in list) Row(
                     Modifier.fillMaxWidth().clip(Round(12.dp)).tvClickable(Round(12.dp)) {
                         app.near.sendVideo(d, v, app.player.state.value.positionMs); close()
@@ -476,7 +476,7 @@ fun SyncLibraryDialog(app: AppState, close: () -> Unit) {
             Column {
                 Text(tr("Both devices get everything either has: subscriptions, history, playlists, likes and Watch later. Nothing is removed. It goes straight between the two over this Wi-Fi, without a server."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                if (list.isEmpty()) Text(tr("No other TubeHaus found on this Wi-Fi. Open TubeHaus there and turn on Nearby devices in its settings."))
+                if (list.isEmpty()) Text(tr("No other Liminal found on this Wi-Fi. Open Liminal there and turn on Nearby devices in its settings."))
                 for (d in list) Row(
                     Modifier.fillMaxWidth().clip(Round(12.dp)).tvClickable(Round(12.dp)) {
                         app.near.syncLibrary(d); close()

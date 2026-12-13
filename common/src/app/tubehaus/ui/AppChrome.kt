@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,20 +51,22 @@ import androidx.compose.ui.unit.sp
 /** The TubeHaus mark (web/y/icon.svg): a teal house with an arched door and a play triangle in it */
 @Composable
 fun HouseMark(modifier: Modifier = Modifier) {
-    val house = remember { PathParser().parsePathString("M72 244 256 82l184 162h-42v184H114V244z").toPath() }
-    val door = remember { PathParser().parsePathString("M204 428V312a52 52 0 0 1 104 0v116z").toPath() }
-    val play = remember { PathParser().parsePathString("m226 286 58 26-58 26z").toPath() }
+    // Liminal: the Liminal mark (a rounded play triangle in blue, as the app icon) in place of TubeHaus's house;
+    // the name of this function stays so its callers don't change
     Canvas(modifier) {
-        // the house spans x 72..440, y 82..428 of the 512 grid
-        val s = minOf(size.width / 368f, size.height / 346f)
+        // the mark spans x 120..420, y 96..416 of a 512 grid
+        val s = minOf(size.width / 300f, size.height / 320f)
         withTransform({
-            translate((size.width - 368f * s) / 2f, (size.height - 346f * s) / 2f)
+            translate((size.width - 300f * s) / 2f, (size.height - 320f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
-            translate(-72f, -82f)
+            translate(-120f, -96f)
         }) {
-            drawPath(house, Color(0xFF2DD4BF))
-            drawPath(door, Color(0xFF14283F))
-            drawPath(play, Color.White)
+            val tri = Path().apply { moveTo(170f, 146f); lineTo(170f, 366f); lineTo(370f, 256f); close() }
+            drawPath(
+                tri,
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1D5BFF), Color(0xFF16C6FF)), Offset(140f, 380f), Offset(400f, 130f)),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 84f, join = androidx.compose.ui.graphics.StrokeJoin.Round),
+            )
         }
     }
 }
@@ -81,7 +83,7 @@ private var introDone = false
 internal fun OpeningIntro(app: AppState) {
     // Settings → Display → Opening animation, off: the page at once (it is ready under the animation anyway)
     if (introDone || app.store.settings.value.noIntro) return
-    val word = "TubeHaus"
+    val word = "Liminal"
     val mark = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
     val letters = remember { List(word.length) { Animatable(0f) } }
@@ -156,7 +158,7 @@ fun Logo(modifier: Modifier = Modifier) {
         }
         else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
         Spacer(Modifier.width(6.dp))
-        Text("TubeHaus", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
+        Text("Liminal", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
     }
 }
 

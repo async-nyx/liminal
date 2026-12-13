@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>TubeHaus</string>
+	<string>Liminal</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,7 +20,7 @@
 	<string>2.9.0</string>
 	<key>CFBundleVersion</key>
 	<string>66</string>
-	<!-- tubehaus://open?url=<a YouTube link>: what the share extension hands over -->
+	<!-- liminal://open?url=<a YouTube link>: what the share extension hands over -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -28,18 +28,19 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>tubehaus</string>
+				<string>liminal</string>
 			</array>
 		</dict>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- without a launch screen iOS shows the app letterboxed in an old phone size -->
-	<!-- the Documents folder shows in Files as "TubeHaus": the YouTube engine (engine.js) lives there -->
+	<!-- Liminal (F-04): the app's Documents folder is not shown in Files; nothing the app runs or keeps is
+	     put there by hand (backups are exported and imported through the share sheet and the file picker) -->
 	<key>UIFileSharingEnabled</key>
-	<true/>
+	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<!-- the sound goes on with the screen locked -->
@@ -47,10 +48,13 @@
 	<array>
 		<string>audio</string>
 	</array>
-	<!-- a TubeHaus server at home may be plain http (e.g. on the VPN) -->
+	<!-- Liminal (F-06): App Transport Security stays on for every internet host (HTTPS, TLS 1.2+, forward
+	     secrecy). The only exception is local networking: the app's own HLS server on 127.0.0.1, which
+	     AVPlayer reads over plain http on the device itself (Apple's "local" also covers unqualified and
+	     .local names). An https server with a private CA still needs that CA trusted by the system. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
