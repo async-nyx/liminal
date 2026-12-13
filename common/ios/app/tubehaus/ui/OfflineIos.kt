@@ -74,7 +74,7 @@ class Offline(private val app: AppState) {
 
     private val delegate = Delegate(this)
     private val session: AVAssetDownloadURLSession by lazy {
-        val config = NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier("io.github.biolend83.tubehaus.downloads")
+        val config = NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier("app.liminal.ios.downloads")
         AVAssetDownloadURLSession.sessionWithConfiguration(config, assetDownloadDelegate = delegate, delegateQueue = NSOperationQueue.mainQueue)
     }
 

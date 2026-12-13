@@ -121,7 +121,10 @@ jobs:
           test "$(pb LSSupportsOpeningDocumentsInPlace "$app/Info.plist")" = "false"
           # no remote code: no upstream update or code URL in the binary or its resources
           if grep -rIl 'raw.githubusercontent.com\|api.github.com/repos' "$app"; then echo "update or code URL found"; exit 1; fi
-          if strings "$app/Liminal" | grep -E 'raw\.githubusercontent\.com|api\.github\.com/repos|ko-fi\.com|discord\.gg'; then echo "remote endpoint in the binary"; exit 1; fi
+          # Kotlin/Native keeps string literals as UTF-16: scan both encodings
+          { strings -a "$app/Liminal"; python3 -c "import re,sys; d=open(sys.argv[1],'rb').read(); [print(m.decode('utf-16le')) for m in re.findall(rb'(?:[\x20-\x7e]\x00){6,}', d)]" "$app/Liminal"; } > binary-strings.txt
+          if grep -E 'raw\.githubusercontent\.com/biolend83|api\.github\.com/repos|ko-fi\.com|Ko-fi|discord\.gg|io\.github\.biolend83|liminal0001|app\.liminal\.playground' binary-strings.txt; then echo "upstream endpoint, promotion or playground data in the binary"; exit 1; fi
+          grep -oE 'https?://[A-Za-z0-9.-]+' binary-strings.txt | sort | uniq -c | sort -rn > binary-hosts.txt; cat binary-hosts.txt
           # inventory for the artifact report
           (cd "$app" && find . -type f | sort | xargs shasum -a 256) > bundle-files.sha256
           cp "$app/Info.plist" app-Info.plist; plutil -convert xml1 app-Info.plist
@@ -136,7 +139,7 @@ jobs:
           mkdir -p out/Payload && cp -R "$app" out/Payload/
           cd out && zip -qrX Liminal.ipa Payload && unzip -l Liminal.ipa | tail -3
           shasum -a 256 Liminal.ipa | tee Liminal.ipa.sha256
-          cp ../required-reason-symbols.txt ../entitlements.txt ../bundle-files.sha256 ../app-Info.plist . || true
+          cp ../required-reason-symbols.txt ../entitlements.txt ../bundle-files.sha256 ../app-Info.plist ../binary-hosts.txt . || true
           du -h Liminal.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -148,6 +151,7 @@ jobs:
             out/entitlements.txt
             out/bundle-files.sha256
             out/app-Info.plist
+            out/binary-hosts.txt
           if-no-files-found: error
           retention-days: 14
 

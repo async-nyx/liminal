@@ -22,7 +22,8 @@ class StaticChecksTest {
     @Test fun noUpstreamCodeOrUpdateEndpointInTheApp() {
         val banned = listOf(
             "raw.githubusercontent.com/biolend83", "api.github.com/repos/biolend83",
-            "ko-fi.com", "discord.gg", "SUPPORTERS.md",
+            "ko-fi.com", "discord.gg", "SUPPORTERS.md", "Ko-fi", "io.github.biolend83",
+            "github.com/biolend83/tubehaus#", "openExternal(\"https://github.com/biolend83",
         )
         for (f in appSources) {
             val t = f.readLines().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")

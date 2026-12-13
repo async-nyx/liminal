@@ -948,7 +948,7 @@ private fun SettingsRows(
             SItem(tr("Licenses and source"), tr("GPL-3.0. Based on {upstream} by {author}, with the open-source parts it uses")
                 .replace("{upstream}", LiminalProject.UPSTREAM_NAME).replace("{author}", LiminalProject.UPSTREAM_AUTHOR)) { licenses = true }
         }
-        r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("Liminal is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { app.platform.openExternal("https://github.com/biolend83/tubehaus#disclaimer") } }
+        r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("Liminal is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { licenses = true } }
         if (q.isNotEmpty() && r.count == 0) item { Empty(tr("No setting matches \"{q}\"").replace("{q}", q)) }
     }
     when (dialog) {
