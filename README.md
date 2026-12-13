@@ -8,8 +8,9 @@ Liminal is an independent fork of **TubeHaus** by biolend83 (https://github.com/
 GPL-3.0), forked at commit `63ccbfaa25f43c389a53efee94e8e420e0c45939`. The upstream git history is
 kept on purpose. See [NOTICE.md](NOTICE.md) for credits and licences.
 
-> **Status: not released.** Native release gate: **RED**. No IPA has been built or tested on a real
-> iPhone yet. See `docs/liminal/` for the security work and the first-IPA plan.
+> **Status: not released.** Native release gate: **RED**. An unsigned IPA builds on CI and passes the
+> automated artifact checks; nothing has been accepted on a real iPhone yet. See `docs/liminal/`
+> (REPORT-NATIVE-3.2.md, ACCEPTANCE-NATIVE-1.md).
 
 ## How Liminal differs from upstream
 

@@ -1,6 +1,6 @@
 # First IPA: build and acceptance plan
 
-Each step needs the owner's explicit approval before it runs. Nothing below has run yet.
+Status (Phase 3.2, 2026-12-13): §0 and §1 are **done**: repository published, CI green, IPA built and checked (REPORT-NATIVE-3.2.md). §2 now lives in `ACCEPTANCE-NATIVE-1.md`.
 
 ## 0. Preconditions (approval needed)
 
