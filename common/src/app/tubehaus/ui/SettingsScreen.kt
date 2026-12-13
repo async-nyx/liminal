@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import app.tubehaus.perf.Perf
+
 import app.liminal.core.LiminalProject
 
 import app.tubehaus.engine.Diag
@@ -362,6 +364,9 @@ private fun SettingsRows(
     // Liminal: About → Licenses and source (ui/Licenses.kt)
     var licenses by remember { mutableStateOf(false) }
     if (licenses) LicensesDialog(app) { licenses = false }
+    // Liminal (Phase 3.3): the performance recorder of test builds (ui/PerfPanel.kt)
+    var perfOpen by remember { mutableStateOf(false) }
+    if (perfOpen) PerfPanel(app) { perfOpen = false }
     val heights = listOf(0, 2160, 1440, 1080, 720, 480, 360, 240, 144)
     fun hLabel(h: Int) = if (h == 0) tr("Best available") else "${h}p"
     val android = app.platform.name == "android"
@@ -923,6 +928,9 @@ private fun SettingsRows(
                 // Liminal (F-01, F-05): the engine is the audited one built into this version; it is never downloaded
                 SItem(tr("YouTube engine"), tr("Version {n}, built into this version of Liminal and checked before it runs. It changes only with a new build.").replace("{n}", v.toString())) {}
             }
+        }
+        if (Perf.available) r.row("about", "Performance diagnostics perf frames lag fps") {
+            SItem("Performance diagnostics", "Test build: frame times, stalls, CPU, memory, heat. Stays on this device") { perfOpen = true }
         }
         r.row("about", tr("Copy error log") + " log errors debug bug report diagnostics") {
             val clip = androidx.compose.ui.platform.LocalClipboardManager.current

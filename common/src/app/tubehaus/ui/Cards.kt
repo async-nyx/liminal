@@ -71,6 +71,7 @@ fun watchedDim(app: AppState, v: Video): Boolean {
 
 @Composable
 fun VideoCard(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier: List<Video> = emptyList()) {
+    PerfCount("recompose card")
     if (app.dismissed(v)) return
     if (!app.kidsAllow(v.channelId)) return
     val calm = app.store.settings.value.calm
@@ -102,6 +103,7 @@ fun VideoCard(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier
 /** Compact row: small thumbnail on the left (related videos, playlists, history). */
 @Composable
 fun VideoRow(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier: List<Video> = emptyList(), extra: List<Pair<String, () -> Unit>> = emptyList(), thumbWidth: Dp = 168.dp, big: Boolean = false, onClick: (() -> Unit)? = null) {
+    PerfCount("recompose row")
     if (app.dismissed(v)) return
     if (!app.kidsAllow(v.channelId)) return
     val calm = app.store.settings.value.calm

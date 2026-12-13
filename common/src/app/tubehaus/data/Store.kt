@@ -105,7 +105,9 @@ class JsonFile<T>(
         null
     }
 
-    private fun save(v: T) = writing.run {
+    private fun save(v: T) = app.tubehaus.perf.Perf.span("store.save") { saveNow(v) }
+
+    private fun saveNow(v: T) = writing.run {
         file.parent?.let { fs.createDirectories(it) }
         val tmp = (file.toString() + ".tmp").toPath()
         val text = textFor(file, v)

@@ -13,6 +13,10 @@ on:
         description: "Also run the simulator start check (about 25 more minutes)"
         type: boolean
         default: false
+      diagnostics:
+        description: "Test build with the performance recorder (Settings → About → Performance diagnostics)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,7 +87,8 @@ jobs:
       - name: Build the app (unsigned)
         run: >-
           xcodebuild -project ios/app/Liminal.xcodeproj -scheme Liminal -sdk iphoneos -configuration Release
-          -derivedDataPath build/xcode CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          -derivedDataPath build/xcode CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          LIMINAL_DIAGNOSTICS=${{ inputs.diagnostics && 'YES' || 'NO' }} build
       - name: Check the app bundle
         run: |
           set -euo pipefail
@@ -119,6 +124,8 @@ jobs:
           if pb NSAppTransportSecurity:NSAllowsArbitraryLoads "$app/Info.plist" 2>/dev/null; then echo "NSAllowsArbitraryLoads is back"; exit 1; fi
           test "$(pb UIFileSharingEnabled "$app/Info.plist")" = "false"
           test "$(pb LSSupportsOpeningDocumentsInPlace "$app/Info.plist")" = "false"
+          # the performance recorder only in a test build asked for by hand (Phase 3.3)
+          test "$(pb LiminalDiagnostics "$app/Info.plist")" = "${{ inputs.diagnostics && 'YES' || 'NO' }}"
           # no remote code: no upstream update or code URL in the binary or its resources
           if grep -rIl 'raw.githubusercontent.com\|api.github.com/repos' "$app"; then echo "update or code URL found"; exit 1; fi
           # Kotlin/Native keeps string literals as UTF-16: scan both encodings

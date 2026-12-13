@@ -1,0 +1,345 @@
+package app.tubehaus.perf
+
+import app.tubehaus.engine.SysLock
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okio.FileSystem
+import okio.Path
+import okio.Path.Companion.toPath
+import kotlin.concurrent.Volatile
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
+
+/**
+ * Liminal (Phase 3.3): the performance recorder of test builds. It measures on the phone itself, since
+ * there is no Mac (Instruments) to measure with:
+ *
+ * - every frame's time, from a display link on the main thread (PerfProbe): a frame over 1.5 times its
+ *   budget (16.7 ms on an iPhone 14) is a hitch;
+ * - stalls: the main thread not answering a ping for 50 ms or more, with what it was doing ([span]);
+ * - once a second: CPU (all threads), memory (phys_footprint, what iOS counts), thermal state, battery,
+ *   Kotlin/Native GC pauses;
+ * - how often chosen code runs ([span], [count]).
+ *
+ * Results are grouped by what is on screen, whether a video plays and the switches in [Fix], so the
+ * same build measures before and after each change. Nothing is sent anywhere: the summary and the JSON
+ * export stay on the phone until the owner shares them. Only builds made with LiminalDiagnostics = YES
+ * (Info.plist; the CI's "diagnostics" input) show it ([available]); a normal build never starts it.
+ */
+object Perf {
+    /** this is a test build with the recorder (read once at start, PerfProbe.diagnosticsBuild) */
+    @Volatile var available = false
+        private set
+    @Volatile var recording = false
+        private set
+
+    /** what is on screen (AppState.current), and whether a video plays: set by the app while recording */
+    @Volatile var screen = "Start"
+    @Volatile var playing = false
+    @Volatile var fullscreen = false
+
+    /**
+     * The changes Phase 3.3 measures, each one switchable at run time so the same IPA gives the "before"
+     * and the "after". A normal build always uses the defaults.
+     */
+    object Fix {
+        /** the YouTube engine (JavaScriptCore, JSON) on a thread of its own instead of the main thread */
+        @Volatile var engineThread = true
+        /** the blurred copy behind a song's square cover in lists (off: plain grey, as on weak TVs) */
+        @Volatile var songBlur = true
+        /** Compose Multiplatform's parallel rendering (encodes the GPU work off the main thread); next start */
+        @Volatile var parallelRendering = false
+
+        fun signature(): String = (if (engineThread) "E+" else "E-") + (if (songBlur) "B+" else "B-") + (if (parallelRendering) "P+" else "P-")
+    }
+
+    private val lock = SysLock()
+    private val clock = TimeSource.Monotonic.markNow()
+    /** nanoseconds since the app started (monotonic, any thread) */
+    fun nanos(): Long = clock.elapsedNow().inWholeNanoseconds
+
+    private var flagsFile: Path? = null
+    private var startedAt = 0L
+    private var device = ""
+
+    // ---------------------------------------------------------------- setting up
+
+    /** at start, before the first screen: whether this build has the recorder, and the saved switches */
+    fun init(dataDir: String) {
+        available = PerfProbe.diagnosticsBuild()
+        if (!available) return
+        val f = "$dataDir/perf-flags.txt".toPath()
+        flagsFile = f
+        runCatching {
+            if (FileSystem.SYSTEM.exists(f)) FileSystem.SYSTEM.read(f) { readUtf8() }.lines().forEach { line ->
+                val (k, v) = line.split('=').let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) == "1") }
+                when (k) {
+                    "engineThread" -> Fix.engineThread = v
+                    "songBlur" -> Fix.songBlur = v
+                    "parallelRendering" -> Fix.parallelRendering = v
+                }
+            }
+        }
+    }
+
+    fun saveFlags() {
+        val f = flagsFile ?: return
+        runCatching {
+            f.parent?.let { FileSystem.SYSTEM.createDirectories(it) }
+            FileSystem.SYSTEM.write(f) {
+                writeUtf8("engineThread=${b(Fix.engineThread)}\nsongBlur=${b(Fix.songBlur)}\nparallelRendering=${b(Fix.parallelRendering)}\n")
+            }
+        }
+        mark("switches " + Fix.signature())
+    }
+
+    private fun b(v: Boolean) = if (v) "1" else "0"
+
+    fun start() {
+        if (!available || recording) return
+        lock.run { if (startedAt == 0L) startedAt = nanos() }
+        device = PerfProbe.device()
+        recording = true
+        PerfProbe.start()
+        mark("recording on " + Fix.signature())
+    }
+
+    fun stop() {
+        if (!recording) return
+        mark("recording off")
+        recording = false
+        PerfProbe.stop()
+    }
+
+    fun reset() = lock.run {
+        groups.clear(); spans.clear(); counters.clear(); events.clear(); startedAt = if (recording) nanos() else 0L
+    }
+
+    // ---------------------------------------------------------------- what is recorded
+
+    private const val BUCKETS = 201          // frame time in whole ms, 0..199, and 200+
+
+    private class Group {
+        val hist = IntArray(BUCKETS)
+        var frames = 0L
+        var hitches = 0L                     // over 1.5 x the frame's budget
+        var long = 0L                        // 50 ms or more (3+ frames lost)
+        var lostFrames = 0L                  // frames that should have been drawn but weren't
+        var frameMsSum = 0.0
+        var stalls = 0; var stallMsSum = 0.0; var stallMax = 0.0
+        var seconds = 0; var cpuSum = 0.0; var cpuMax = 0.0
+        var memMax = 0.0; var memSum = 0.0
+        var thermalMax = 0
+        var gcPauses = 0; var gcPauseSum = 0.0; var gcPauseMax = 0.0
+    }
+
+    private class SpanStat {
+        var n = 0L; var totalUs = 0L; var maxUs = 0L
+        var mainN = 0L; var mainUs = 0L; var mainMaxUs = 0L; var mainOver16 = 0L
+    }
+
+    private val groups = LinkedHashMap<String, Group>()
+    private val spans = HashMap<String, SpanStat>()
+    private val counters = HashMap<String, Long>()
+    private val events = ArrayDeque<JsonObject>()
+    private const val KEEP_EVENTS = 4000
+
+    /** the group now: what is on screen, playing or not, full screen, the switches */
+    private fun tag(): String = screen + (if (fullscreen) "+full" else "") + (if (playing) "+play" else "") + " " + Fix.signature()
+
+    private fun group(): Group = groups.getOrPut(tag()) { Group() }
+
+    private fun event(o: JsonObject) {
+        events.addLast(o)
+        while (events.size > KEEP_EVENTS) events.removeFirst()
+    }
+
+    private fun t(): Double = ((nanos() - startedAt) / 1_000_000L) / 1000.0
+
+    /** a note in the timeline (a screen opened, a switch changed) */
+    fun mark(what: String) {
+        if (!available) return
+        lock.run { event(buildJsonObject { put("t", t()); put("mark", what); put("tag", tag()) }) }
+    }
+
+    /** one frame of the display link: [ms] since the last one, [budgetMs] the screen's frame time */
+    fun frame(ms: Double, budgetMs: Double) {
+        if (!recording || ms <= 0.0) return
+        lock.run {
+            val g = group()
+            g.frames++
+            g.frameMsSum += ms
+            g.hist[ms.toInt().coerceIn(0, BUCKETS - 1)]++
+            val budget = if (budgetMs in 4.0..50.0) budgetMs else 16.667
+            if (ms > budget * 1.5) {
+                g.hitches++
+                g.lostFrames += (ms / budget).roundToInt() - 1
+            }
+            if (ms >= 50.0) {
+                g.long++
+                event(buildJsonObject { put("t", t()); put("frame", r1(ms)); put("tag", tag()); mainSpan?.let { put("in", it) } })
+            }
+        }
+    }
+
+    /** the main thread didn't answer for [ms]; [during]: the span it was in most of that time */
+    fun stall(ms: Double, during: String?) {
+        if (!recording) return
+        lock.run {
+            val g = group()
+            g.stalls++; g.stallMsSum += ms; if (ms > g.stallMax) g.stallMax = ms
+            event(buildJsonObject { put("t", t()); put("stall", r1(ms)); put("tag", tag()); if (during != null) put("in", during) })
+        }
+    }
+
+    /** once a second: [cpu] % of one core (all threads), [memMb] phys_footprint, [thermal] 0 nominal .. 3 critical */
+    fun sample(cpu: Double, memMb: Double, thermal: Int, battery: Double, gcPausesMs: List<Double>) {
+        if (!recording) return
+        lock.run {
+            val g = group()
+            g.seconds++; g.cpuSum += cpu; if (cpu > g.cpuMax) g.cpuMax = cpu
+            g.memSum += memMb; if (memMb > g.memMax) g.memMax = memMb
+            if (thermal > g.thermalMax) g.thermalMax = thermal
+            for (p in gcPausesMs) { g.gcPauses++; g.gcPauseSum += p; if (p > g.gcPauseMax) g.gcPauseMax = p }
+            val c = counters.toMap()
+            event(buildJsonObject {
+                put("t", t()); put("tag", tag()); put("cpu", r1(cpu)); put("mem", r1(memMb)); put("thermal", thermal)
+                if (battery >= 0) put("battery", r1(battery * 100))
+                if (gcPausesMs.isNotEmpty()) putJsonArray("gc") { gcPausesMs.forEach { add(kotlinx.serialization.json.JsonPrimitive(r1(it))) } }
+                putJsonObject("counts") { c.forEach { (k, v) -> put(k, v) } }
+            })
+        }
+    }
+
+    /** the span the main thread is in now (for stalls); only spans run on the main thread set it */
+    @Volatile var mainSpan: String? = null
+        private set
+
+    @PublishedApi internal fun enterMain(name: String): String? { val prev = mainSpan; mainSpan = name; return prev }
+    @PublishedApi internal fun leaveMain(prev: String?) { mainSpan = prev }
+
+    @PublishedApi internal fun endSpan(name: String, us: Long, main: Boolean) = lock.run {
+        val s = spans.getOrPut(name) { SpanStat() }
+        s.n++; s.totalUs += us; if (us > s.maxUs) s.maxUs = us
+        if (main) {
+            s.mainN++; s.mainUs += us; if (us > s.mainMaxUs) s.mainMaxUs = us
+            if (us > 16_667) {
+                s.mainOver16++
+                event(buildJsonObject { put("t", t()); put("span", name); put("ms", r1(us / 1000.0)); put("main", true); put("tag", tag()) })
+            }
+        }
+    }
+
+    /** times [block], noting whether it ran on the main thread (where it delays frames) */
+    inline fun <T> span(name: String, block: () -> T): T {
+        if (!recording) return block()
+        val main = PerfProbe.isMain()
+        val prev = if (main) enterMain(name) else null
+        val start = nanos()
+        try {
+            return block()
+        } finally {
+            endSpan(name, (nanos() - start) / 1000, main)
+            if (main) leaveMain(prev)
+        }
+    }
+
+    /** times a suspending piece of work from start to end (waiting included): how long it took, not where */
+    suspend inline fun <T> timed(name: String, crossinline block: suspend () -> T): T {
+        if (!recording) return block()
+        val start = nanos()
+        try {
+            return block()
+        } finally {
+            endSpan("$name (wall)", (nanos() - start) / 1000, false)
+        }
+    }
+
+    /** counts one more of [name] (a recomposition, a request) */
+    fun count(name: String) {
+        if (!recording) return
+        lock.run { counters[name] = (counters[name] ?: 0L) + 1 }
+    }
+
+    // ---------------------------------------------------------------- results
+
+    private fun r1(v: Double) = (v * 10).roundToInt() / 10.0
+
+    private fun pct(h: IntArray, n: Long, p: Double): Int {
+        if (n == 0L) return 0
+        val want = (n * p).toLong().coerceAtLeast(1)
+        var seen = 0L
+        for (i in h.indices) { seen += h[i]; if (seen >= want) return i }
+        return BUCKETS - 1
+    }
+
+    /** the summary, short enough for a screenshot: one block per group, then the spans that cost the most */
+    fun summary(): String = lock.run {
+        val sb = StringBuilder()
+        sb.append("Liminal perf · ").append(device).append(" · ").append(if (recording) "recording" else "stopped")
+            .append(" · ").append(r1(t())).append(" s\n")
+        sb.append("frame ms p50/p95/p99 · hitch% · lost · ≥50ms · stalls n/max · cpu avg/max · mem max · gc n/max\n")
+        for ((k, g) in groups) {
+            if (g.frames == 0L && g.seconds == 0) continue
+            val hitchPct = if (g.frames > 0) g.hitches * 100.0 / g.frames else 0.0
+            sb.append("\n[").append(k).append("] ").append(g.frames).append(" fr / ").append(g.seconds).append(" s\n")
+            sb.append("  ").append(pct(g.hist, g.frames, 0.5)).append('/').append(pct(g.hist, g.frames, 0.95)).append('/')
+                .append(pct(g.hist, g.frames, 0.99)).append(" ms · ").append(r1(hitchPct)).append("% · ").append(g.lostFrames)
+                .append(" · ").append(g.long).append('\n')
+            sb.append("  stalls ").append(g.stalls).append('/').append(r1(g.stallMax)).append(" ms · cpu ")
+                .append(if (g.seconds > 0) r1(g.cpuSum / g.seconds) else 0.0).append('/').append(r1(g.cpuMax))
+                .append("% · mem ").append(r1(g.memMax)).append(" MB · gc ").append(g.gcPauses).append('/').append(r1(g.gcPauseMax))
+                .append(" ms · thermal ").append(g.thermalMax).append('\n')
+        }
+        val top = spans.entries.filter { it.value.mainUs > 0 }.sortedByDescending { it.value.mainUs }.take(8)
+        if (top.isNotEmpty()) {
+            sb.append("\nmain thread: span n · total ms · max ms · >16ms\n")
+            for ((name, s) in top) sb.append("  ").append(name).append(' ').append(s.mainN).append(" · ").append(r1(s.mainUs / 1000.0))
+                .append(" · ").append(r1(s.mainMaxUs / 1000.0)).append(" · ").append(s.mainOver16).append('\n')
+        }
+        val off = spans.entries.filter { it.value.mainUs == 0L }.sortedByDescending { it.value.totalUs }.take(6)
+        if (off.isNotEmpty()) {
+            sb.append("\nother threads / wall: span n · avg ms · max ms\n")
+            for ((name, s) in off) sb.append("  ").append(name).append(' ').append(s.n).append(" · ")
+                .append(r1(s.totalUs / 1000.0 / s.n.coerceAtLeast(1))).append(" · ").append(r1(s.maxUs / 1000.0)).append('\n')
+        }
+        if (counters.isNotEmpty()) {
+            sb.append("\ncounts: ")
+            counters.entries.sortedByDescending { it.value }.take(8).forEach { (k, v) -> sb.append(k).append('=').append(v).append("  ") }
+            sb.append('\n')
+        }
+        sb.toString()
+    }
+
+    /** everything, for the export: the groups with their frame-time histograms, the spans, the timeline */
+    fun json(version: String): String = lock.run {
+        buildJsonObject {
+            put("app", "Liminal"); put("version", version); put("device", device); put("seconds", r1(t()))
+            put("switches", Fix.signature())
+            putJsonObject("groups") {
+                for ((k, g) in groups) putJsonObject(k) {
+                    put("frames", g.frames); put("hitches", g.hitches); put("lostFrames", g.lostFrames); put("over50ms", g.long)
+                    put("p50", pct(g.hist, g.frames, 0.5)); put("p95", pct(g.hist, g.frames, 0.95)); put("p99", pct(g.hist, g.frames, 0.99))
+                    put("meanMs", if (g.frames > 0) r1(g.frameMsSum / g.frames) else 0.0)
+                    put("stalls", g.stalls); put("stallMsSum", r1(g.stallMsSum)); put("stallMax", r1(g.stallMax))
+                    put("seconds", g.seconds); put("cpuAvg", if (g.seconds > 0) r1(g.cpuSum / g.seconds) else 0.0); put("cpuMax", r1(g.cpuMax))
+                    put("memAvg", if (g.seconds > 0) r1(g.memSum / g.seconds) else 0.0); put("memMax", r1(g.memMax)); put("thermalMax", g.thermalMax)
+                    put("gcPauses", g.gcPauses); put("gcPauseSum", r1(g.gcPauseSum)); put("gcPauseMax", r1(g.gcPauseMax))
+                    putJsonArray("hist") { g.hist.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+                }
+            }
+            putJsonObject("spans") {
+                for ((k, s) in spans) putJsonObject(k) {
+                    put("n", s.n); put("totalMs", r1(s.totalUs / 1000.0)); put("maxMs", r1(s.maxUs / 1000.0))
+                    put("mainN", s.mainN); put("mainMs", r1(s.mainUs / 1000.0)); put("mainMaxMs", r1(s.mainMaxUs / 1000.0)); put("mainOver16", s.mainOver16)
+                }
+            }
+            putJsonObject("counts") { counters.forEach { (k, v) -> put(k, v) } }
+            put("events", buildJsonArray { events.forEach { add(it) } })
+        }.toString()
+    }
+}

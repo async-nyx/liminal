@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 import app.tubehaus.ui.App
 import app.tubehaus.ui.AppState
 import app.tubehaus.ui.playerKey
+import app.tubehaus.ui.PerfCount
+import app.tubehaus.perf.Perf
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
@@ -49,8 +51,11 @@ import platform.UIKit.UIViewController
  * The app, for the Swift side (ios/app/App.swift): one Compose screen in a view controller.
  * [hideBars] is called with true in full screen, when the status bar and the home indicator should go.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     val platform = IosPlatform()
+    // Liminal (Phase 3.3): the performance recorder of test builds, and its switches, before the first screen
+    Perf.init(platform.dataDir.toString())
     platform.hideBars = hideBars
     val state = AppState(platform, Store(platform.dataDir))
     app = state
@@ -80,7 +85,22 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
             }
         }
     }
-    return ComposeUIViewController {
+    return ComposeUIViewController(configure = {
+        // Phase 3.3, switch P: Compose encodes its GPU work off the main thread (measured, off by default)
+        if (Perf.Fix.parallelRendering) parallelRendering = true
+    }) {
+        PerfCount("recompose root")
+        // what is on screen, for the recorder's groups (test builds, while it records)
+        if (Perf.recording) {
+            val now = state.current
+            val full = state.fullscreen
+            LaunchedEffect(now, full) {
+                Perf.screen = now::class.simpleName ?: "Screen"
+                Perf.fullscreen = full
+                Perf.mark("screen " + Perf.screen + if (full) " full" else "")
+            }
+            LaunchedEffect(Unit) { platform.player.state.collect { Perf.playing = it.playing } }
+        }
         val settings by state.store.settings.state.collectAsState()
         // Liminal (S-01): background play and PiP on leave follow Settings
         LaunchedEffect(settings.backgroundPlay, settings.pipOnLeave) { platform.player.setLeave(settings.backgroundPlay, settings.pipOnLeave) }

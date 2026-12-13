@@ -174,7 +174,7 @@ class IosPlayer : VideoPlayer {
         av.appliesMediaSelectionCriteriaAutomatically = false
         scope.launch {
             while (true) {
-                tick()
+                app.tubehaus.perf.Perf.span("player.tick") { tick() }
                 delay(250)
             }
         }

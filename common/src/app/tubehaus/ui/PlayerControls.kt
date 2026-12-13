@@ -232,6 +232,7 @@ private fun actual(p: Float) = p.coerceIn(0f, 1f).toDouble().pow(2.2).toFloat().
 
 @Composable
 private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) {
+    PerfCount("recompose player controls")
     val touch = app.platform.touch
     val player = app.player
     val st by player.state.collectAsState()

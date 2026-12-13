@@ -181,6 +181,7 @@ fun ItemGrid(
     /** with [playsOn]: the list's name, shown over it in the watch page's box */
     listName: String? = null,
 ) {
+    PerfCount("recompose list")
     val look = LocalLook.current
     // Settings → Compact list (#342): a phone's lists of cards become rows
     val rows = rows || LocalCompact.current && app.platform.touch && !app.platform.tv &&

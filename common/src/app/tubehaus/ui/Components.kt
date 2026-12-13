@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import app.tubehaus.perf.Perf
+
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -235,7 +237,7 @@ fun Modifier.warmOnPress(app: AppState, v: Video): Modifier {
                 }
                 @Suppress("UNREACHABLE_CODE") false
             } ?: true
-            if (still && !app.platform.metered()) { Streams.prefetch(app.scope, v.id); Infos.prefetch(app.scope, v.id) }
+            if (still && !app.platform.metered()) { Perf.count("warm on press"); Streams.prefetch(app.scope, v.id); Infos.prefetch(app.scope, v.id) }
         }
     }
 }

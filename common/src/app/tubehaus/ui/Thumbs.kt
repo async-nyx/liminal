@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import app.tubehaus.perf.Perf
+
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.BoxScope
@@ -109,6 +111,7 @@ private object ChannelAvatars {
     suspend fun fetch(app: AppState, id: String) {
         if (asking.containsKey(id)) return
         asking[id] = true
+        Perf.count("avatar fetch")
         try {
             val url = gate.withPermit { YouTube.channel(id).avatar }
             if (url.isNotEmpty()) app.store.avatars.update { m -> (if (m.size > 3000) m.entries.drop(500).associate { it.key to it.value } else m) + (id to url) }
@@ -175,7 +178,7 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
             // (YouTube's 16:9 picture of it: the cover is its middle square; the 4:3 one has bars all round)
             val art = "https://i.ytimg.com/vi/" + v.id + "/mqdefault.jpg"
             // the blur is a layer of its own each frame: a small TV's GPU draws the cover on plain grey instead (#142)
-            if (!app.platform.weak) Img(art, Modifier.fillMaxSize().graphicsLayer { scaleX = 2.2f; scaleY = 2.2f }.blur(28.dp))
+            if (!app.platform.weak && Perf.Fix.songBlur) Img(art, Modifier.fillMaxSize().graphicsLayer { scaleX = 2.2f; scaleY = 2.2f }.blur(28.dp))
             Box(Modifier.fillMaxSize().background(Color(0x33000000)))
             Img(art, Modifier.fillMaxHeight().aspectRatio(1f).align(Alignment.Center))
         } else Img(v.thumb, Modifier.fillMaxSize())

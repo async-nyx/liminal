@@ -37,6 +37,10 @@
 	<!-- without a launch screen iOS shows the app letterboxed in an old phone size -->
 	<!-- Liminal (F-04): the app's Documents folder is not shown in Files; nothing the app runs or keeps is
 	     put there by hand (backups are exported and imported through the share sheet and the file picker) -->
+	<!-- Liminal (Phase 3.3): YES only in test builds (the CI's "diagnostics" input): Settings shows the
+	     performance recorder (common/src perf/Perf.kt). Normal builds: NO, and the recorder never starts -->
+	<key>LiminalDiagnostics</key>
+	<string>$(LIMINAL_DIAGNOSTICS)</string>
 	<key>UIFileSharingEnabled</key>
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

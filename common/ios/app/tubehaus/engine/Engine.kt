@@ -2,6 +2,7 @@ package app.tubehaus.engine
 
 import app.liminal.core.BridgePolicy
 import app.liminal.core.ScriptPins
+import app.tubehaus.perf.Perf
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -94,23 +95,38 @@ object Engine {
         })
     }.toString()
 
+    /**
+     * Liminal (Phase 3.3): the engine's own thread. JavaScriptCore inside an app has no JIT, so engine.js
+     * runs interpreted; with the JSON of each answer that is tens of milliseconds a call, which on the
+     * main thread (the callers' AppState.scope) were frames the user lost. One thread, so the context is
+     * never used by two at once (the [lock] still guards it when [Perf.Fix.engineThread] is off).
+     */
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val thread by lazy { kotlinx.coroutines.newSingleThreadContext("liminal-engine") }
+
     /** runs [op] of engine.js with [args] and returns what it gives back */
-    suspend fun call(op: String, args: JsonArray): JsonElement {
+    suspend fun call(op: String, args: JsonArray): JsonElement = Perf.timed("engine.$op") {
+        Perf.count("engine call")
+        if (Perf.Fix.engineThread) kotlinx.coroutines.withContext(thread) { callHere(op, args) } else callHere(op, args)
+    }
+
+    private suspend fun callHere(op: String, args: JsonArray): JsonElement {
         val id = lock.withLock {
-            val c = ctx ?: load().also { ctx = it }
+            val c = Perf.span("engine.load") { ctx ?: load().also { ctx = it } }
             val n = ++nextCall
             // strings go in as JSON string literals (valid JavaScript), so nothing crosses the bridge but text
-            c.run("__run($n, ${JsonPrimitive(op)}, ${JsonPrimitive(args.toString())}, ${JsonPrimitive(env())})")
+            Perf.span("engine.js") { c.run("__run($n, ${JsonPrimitive(op)}, ${JsonPrimitive(args.toString())}, ${JsonPrimitive(env())})") }
             n
         }
         var idle = 0
         while (true) {
+            Perf.count("engine poll")
             val (done, reqs) = lock.withLock {
                 val c = ctx ?: throw YtError("The YouTube engine was reloaded", YtError.Kind.OTHER)
-                val t = c.run("__take($id)") ?: "{}"
-                val d = parse(t)
+                val t = Perf.span("engine.js") { c.run("__take($id)") ?: "{}" }
+                val d = Perf.span("engine.parse") { parse(t) }
                 if (d.at("state").str != "pending") d to JsonArray(emptyList())
-                else null to (parse(c.run("__drain()") ?: "[]") as? JsonArray ?: JsonArray(emptyList()))
+                else null to Perf.span("engine.js") { (parse(c.run("__drain()") ?: "[]") as? JsonArray ?: JsonArray(emptyList())) }
             }
             if (done != null) return finish(done)
             if (reqs.isEmpty()) {
@@ -123,7 +139,7 @@ object Engine {
             val answers = coroutineScope { reqs.map { r -> async { r.at("rid").str to answer(r) } }.awaitAll() }
             lock.withLock {
                 val c = ctx ?: return@withLock
-                for ((rid, a) in answers) c.run("__reply($rid, ${JsonPrimitive(a)})")
+                Perf.span("engine.js") { for ((rid, a) in answers) c.run("__reply($rid, ${JsonPrimitive(a)})") }
             }
         }
     }

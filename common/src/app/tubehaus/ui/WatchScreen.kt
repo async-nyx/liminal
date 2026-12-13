@@ -320,6 +320,7 @@ internal fun PlayerBox(
     // the box's size in place of the full width at the video's shape (theater mode fits it to a height)
     size: Modifier? = null,
 ) {
+    PerfCount("recompose video box")
     val pb = app.playback
     val st by app.player.state.collectAsState()
     val touch = app.platform.touch

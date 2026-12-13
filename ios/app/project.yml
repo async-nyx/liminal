@@ -63,6 +63,8 @@ targets:
         ENABLE_BITCODE: NO
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
+        # Phase 3.3: YES (xcodebuild LIMINAL_DIAGNOSTICS=YES) only for a test build with the performance recorder
+        LIMINAL_DIAGNOSTICS: "NO"
   # "Share → Liminal" from the YouTube app or Safari: the link opens in the app (liminal://open?url=…)
   LiminalShare:
     type: app-extension
