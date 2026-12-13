@@ -35,7 +35,7 @@ internal fun UpdateDialog(app: AppState, r: app.tubehaus.engine.Remote.Release) 
     // a TV remote starts on "Update now": nothing in the box had the focus, so the remote couldn't reach it (#167)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { repeat(5) { delay(120); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { if (got == null) app.update = null },
         title = { Text(tr("Liminal {v} is out").replace("{v}", r.version)) },
         text = {
@@ -54,7 +54,7 @@ internal fun UpdateDialog(app: AppState, r: app.tubehaus.engine.Remote.Release) 
             }
         },
         confirmButton = {
-            TextButton(enabled = got == null, modifier = Modifier.focusRequester(first), onClick = {
+            DialogButton(enabled = got == null, modifier = Modifier.focusRequester(first), onClick = {
                 val url = r.download
                 val inApp = url != null && app.platform.installUpdate(url, { got = it }) { ok ->
                     if (ok) app.update = null else { failed = true; app.platform.openExternal(r.page); app.update = null }
@@ -63,10 +63,8 @@ internal fun UpdateDialog(app: AppState, r: app.tubehaus.engine.Remote.Release) 
             }) { Text(tr(if (r.download != null && (app.platform.name == "android" || r.download.endsWith(".msi"))) "Update now" else "Download")) }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = { app.store.settings.update { it.copy(skipVersion = r.version) }; app.update = null }) { Text(tr("Skip this version")) }
-                TextButton(onClick = { app.update = null }) { Text(tr("Later")) }
-            }
+            DialogButton(onClick = { app.store.settings.update { it.copy(skipVersion = r.version) }; app.update = null }) { Text(tr("Skip this version")) }
+            DialogButton(onClick = { app.update = null }) { Text(tr("Later")) }
         },
     )
 }
@@ -75,20 +73,20 @@ internal fun UpdateDialog(app: AppState, r: app.tubehaus.engine.Remote.Release) 
 @Composable
 internal fun CrashDialog(app: AppState, report: String) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { app.crash = null },
         icon = { Icon(Sym.Comment.outline, null) },
         title = { Text(tr("Liminal closed unexpectedly")) },
         text = { Text(tr("Last time Liminal closed on an error. Copy the report and paste it into a bug report on GitHub or Discord, so it can be fixed.")) },
-        confirmButton = { TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(report)); app.crash = null; app.toast(tr("Copied")) }) { Text(tr("Copy report")) } },
-        dismissButton = { TextButton(onClick = { app.crash = null }) { Text(tr("No thanks")) } },
+        confirmButton = { DialogButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(report)); app.crash = null; app.toast(tr("Copied")) }) { Text(tr("Copy report")) } },
+        dismissButton = { DialogButton(onClick = { app.crash = null }) { Text(tr("No thanks")) } },
     )
 }
 
 /** files picked to import: what they hold, added only on Import (a file read as the wrong kind shows here first) */
 @Composable
 internal fun ImportAskDialog(ask: ImportAsk) {
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { ask.answer(false) },
         title = { Text(tr("Import")) },
         text = {
@@ -98,20 +96,20 @@ internal fun ImportAskDialog(ask: ImportAsk) {
                 for (l in ask.lines) Text(l, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 2.dp))
             }
         },
-        confirmButton = { TextButton(onClick = { ask.answer(true) }) { Text(tr("Import")) } },
-        dismissButton = { TextButton(onClick = { ask.answer(false) }) { Text(tr("Cancel")) } },
+        confirmButton = { DialogButton(onClick = { ask.answer(true) }) { Text(tr("Import")) } },
+        dismissButton = { DialogButton(onClick = { ask.answer(false) }) { Text(tr("Cancel")) } },
     )
 }
 
 /** Settings → Wellbeing: time for a break, or today's amount reached */
 @Composable
 internal fun ReminderDialog(app: AppState, msg: String) {
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { app.reminder = null },
         icon = { Icon(Sym.Wellbeing.outline, null) },
         title = { Text(tr("Wellbeing")) },
         text = { Text(msg) },
-        confirmButton = { TextButton(onClick = { app.reminder = null }) { Text(tr("OK")) } },
-        dismissButton = { TextButton(onClick = { app.reminder = null; app.go(Screen.Stats) }) { Text(tr("Watch time")) } },
+        confirmButton = { DialogButton(onClick = { app.reminder = null }) { Text(tr("OK")) } },
+        dismissButton = { DialogButton(onClick = { app.reminder = null; app.go(Screen.Stats) }) { Text(tr("Watch time")) } },
     )
 }

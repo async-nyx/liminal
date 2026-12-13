@@ -238,7 +238,7 @@ fun CastDialog(app: AppState) {
     val devices by (caster?.devices ?: none).collectAsState()
     val scanning by (caster?.scanning ?: idle).collectAsState()
     val viaServer by app.serverCast.screens.collectAsState()
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { c.picking = false },
         title = { Text(tr("Cast to a TV")) },
         text = {
@@ -284,10 +284,10 @@ fun CastDialog(app: AppState) {
             }
         },
         confirmButton = {
-            if (c.link != null) TextButton(onClick = { c.stop(); c.picking = false }) { Text(tr("Stop casting")) }
-            else if (caster != null) TextButton(enabled = !scanning, onClick = { caster.scan() }) { Text(tr("Search again")) }
+            if (c.link != null) DialogButton(onClick = { c.stop(); c.picking = false }) { Text(tr("Stop casting")) }
+            else if (caster != null) DialogButton(enabled = !scanning, onClick = { caster.scan() }) { Text(tr("Search again")) }
         },
-        dismissButton = { TextButton(onClick = { c.picking = false }) { Text(tr("Close")) } },
+        dismissButton = { DialogButton(onClick = { c.picking = false }) { Text(tr("Close")) } },
     )
 }
 

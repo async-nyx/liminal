@@ -194,12 +194,13 @@ fun HistoryScreen(app: AppState) {
             }
         }
     }
-    if (confirm) AlertDialog(
+    if (confirm) CompactDialog(
         onDismissRequest = { confirm = false },
+        danger = true,
         title = { Text(tr("Clear all watch history?")) },
         text = { Text(tr("Resume points are cleared too. This can't be undone.")) },
-        confirmButton = { TextButton(onClick = { app.store.clearHistory(); confirm = false }) { Text(tr("Clear")) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
+        confirmButton = { DialogButton(onClick = { app.store.clearHistory(); confirm = false }) { Text(tr("Clear")) } },
+        dismissButton = { DialogButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
     )
 }
 

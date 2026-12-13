@@ -236,9 +236,9 @@ internal fun KeysDialog(close: () -> Unit) {
         "↑ / ↓" to "Volume", "M" to "Mute", "F" to "Full screen", "T" to "Theater mode", "C" to "Captions",
         ", / ." to "Slower / faster", "N / P" to "Next / previous video", "0–9" to "Jump to 0–90%", "F11" to "Full screen window",
     )
-    androidx.compose.material3.AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
-        confirmButton = { androidx.compose.material3.TextButton(onClick = close) { Text(tr("Close")) } },
+        confirmButton = { DialogButton(onClick = close) { Text(tr("Close")) } },
         title = { Text(tr("Keyboard shortcuts")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

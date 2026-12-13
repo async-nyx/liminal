@@ -39,7 +39,7 @@ fun WhatsNewDialog(app: AppState, notes: List<Remote.Notes>) {
     // a TV remote starts on Close: nothing in the box had the focus, so the remote couldn't reach it (#213, as #167)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { repeat(5) { delay(120); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { app.whatsNew = null },
         title = { Text(tr("What's new")) },
         text = {
@@ -53,10 +53,10 @@ fun WhatsNewDialog(app: AppState, notes: List<Remote.Notes>) {
                 }
             }
         },
-        confirmButton = { TextButton(modifier = Modifier.focusRequester(first), onClick = { app.whatsNew = null }) { Text(tr("Close")) } },
+        confirmButton = { DialogButton(modifier = Modifier.focusRequester(first), onClick = { app.whatsNew = null }) { Text(tr("Close")) } },
         dismissButton = {
             if (LiminalProject.SOURCE_URL.isNotEmpty())
-                TextButton(onClick = { app.platform.openExternal(LiminalProject.SOURCE_URL + "/releases"); app.whatsNew = null }) { Text(tr("All releases")) }
+                DialogButton(onClick = { app.platform.openExternal(LiminalProject.SOURCE_URL + "/releases"); app.whatsNew = null }) { Text(tr("All releases")) }
         },
     )
 }

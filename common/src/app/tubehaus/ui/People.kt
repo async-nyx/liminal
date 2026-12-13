@@ -62,7 +62,7 @@ fun PersonSwitch(app: AppState, id: String?, cancel: () -> Unit, done: () -> Uni
 fun PinDialog(app: AppState, title: String, cancel: () -> Unit, waitMs: () -> Long = { 0L }, check: (String) -> Boolean) {
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = cancel,
         title = { Text(title) },
         text = {
@@ -79,9 +79,9 @@ fun PinDialog(app: AppState, title: String, cancel: () -> Unit, waitMs: () -> Lo
             )
         },
         confirmButton = {
-            TextButton(enabled = pin.length >= 4, onClick = { if (!check(pin)) { wrong = true; pin = "" } }) { Text(tr("OK")) }
+            DialogButton(enabled = pin.length >= 4, onClick = { if (!check(pin)) { wrong = true; pin = "" } }) { Text(tr("OK")) }
         },
-        dismissButton = { TextButton(onClick = cancel) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(onClick = cancel) { Text(tr("Cancel")) } },
     )
 }
 
@@ -91,7 +91,7 @@ fun SetPinDialog(app: AppState, close: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     val me = app.store.people.value.current
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         title = { Text(tr("PIN for {n}").replace("{n}", personLabel(app, app.store.people.value.names.firstOrNull { Store.personId(it) == me } ?: ""))) },
         text = {
@@ -112,11 +112,11 @@ fun SetPinDialog(app: AppState, close: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = pin.length >= 4 && pin == again, onClick = { app.store.setPin(me, pin); app.toast(tr("PIN set")); close() }) { Text(tr("OK")) }
+            DialogButton(enabled = pin.length >= 4 && pin == again, onClick = { app.store.setPin(me, pin); app.toast(tr("PIN set")); close() }) { Text(tr("OK")) }
         },
         dismissButton = {
-            if (app.store.hasPin(me)) TextButton(onClick = { app.store.setPin(me, null); app.toast(tr("PIN removed")); close() }) { Text(tr("Remove PIN")) }
-            else TextButton(onClick = close) { Text(tr("Cancel")) }
+            if (app.store.hasPin(me)) DialogButton(onClick = { app.store.setPin(me, null); app.toast(tr("PIN removed")); close() }) { Text(tr("Remove PIN")) }
+            else DialogButton(onClick = close) { Text(tr("Cancel")) }
         },
     )
 }
@@ -127,7 +127,7 @@ fun AddPersonDialog(app: AppState, close: () -> Unit) {
     val p = app.store.people.value
     var name by remember { mutableStateOf("") }
     var first by remember { mutableStateOf(p.firstName) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         title = { Text(tr("Add a person")) },
         text = {
@@ -142,7 +142,7 @@ fun AddPersonDialog(app: AppState, close: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
+            DialogButton(enabled = name.isNotBlank(), onClick = {
                 if (p.names.isEmpty()) app.store.people.update { it.copy(firstName = first.trim()) }
                 val id = app.store.addPerson(name.trim())
                 close()
@@ -150,7 +150,7 @@ fun AddPersonDialog(app: AppState, close: () -> Unit) {
                 app.toast(tr("Now using the app: {n}").replace("{n}", name.trim()))
             }) { Text(tr("Add")) }
         },
-        dismissButton = { TextButton(onClick = close) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(onClick = close) { Text(tr("Cancel")) } },
     )
 }
 

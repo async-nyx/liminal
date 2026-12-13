@@ -51,7 +51,7 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
     var parallel by remember { mutableStateOf(Perf.Fix.parallelRendering) }
     LaunchedEffect(recording) { while (recording) { delay(1000); tick++ } }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         title = { Text("Performance diagnostics") },
         text = {
@@ -85,15 +85,13 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
                 Text(text, fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("Close") } },
+        confirmButton = { DialogButton(onClick = close) { Text("Close") } },
         dismissButton = {
-            Row {
-                TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(Perf.summary())); app.toast("Copied") }) { Text("Copy") }
-                TextButton(onClick = {
-                    val name = "liminal-perf-" + Sys.nowMs() + ".json"
-                    app.platform.saveFile(name, "application/json", Perf.json(VERSION).encodeToByteArray()) { ok -> if (ok) app.toast("Saved") }
-                }) { Text("Export") }
-            }
+            DialogButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(Perf.summary())); app.toast("Copied") }) { Text("Copy") }
+            DialogButton(onClick = {
+                val name = "liminal-perf-" + Sys.nowMs() + ".json"
+                app.platform.saveFile(name, "application/json", Perf.json(VERSION).encodeToByteArray()) { ok -> if (ok) app.toast("Saved") }
+            }) { Text("Export") }
         },
     )
 }

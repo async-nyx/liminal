@@ -169,7 +169,7 @@ fun OfflineDialog(app: AppState, v: Video) {
     var h264 by remember { mutableStateOf(app.store.settings.value.offlineH264) }
     // the sound's quality on its own (Discord: "different qualities for the audio"), remembered
     var kbps by remember { mutableStateOf(app.store.settings.value.offlineAudioKbps) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { app.offline.asking = null },
         title = { Text(tr("Download")) },
         text = {
@@ -233,7 +233,7 @@ fun OfflineDialog(app: AppState, v: Video) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogButton(onClick = {
                 if (picked && pick > 0) app.store.settings.update { it.copy(offlineHeight = pick) }
                 if (h264 != app.store.settings.value.offlineH264) app.store.settings.update { it.copy(offlineH264 = h264) }
                 if (kbps != app.store.settings.value.offlineAudioKbps) app.store.settings.update { it.copy(offlineAudioKbps = kbps) }
@@ -252,7 +252,7 @@ fun OfflineDialog(app: AppState, v: Video) {
                 } else app.offline.start(v, pick, tracks.getOrNull(track)?.takeIf { track > 0 }?.first, cap, h264 = h264, audioKbps = kbps)
             }) { Text(tr("Download")) }
         },
-        dismissButton = { TextButton(onClick = { app.offline.asking = null }) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(onClick = { app.offline.asking = null }) { Text(tr("Cancel")) } },
     )
 }
 

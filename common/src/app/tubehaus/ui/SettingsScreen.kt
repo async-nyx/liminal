@@ -1052,7 +1052,7 @@ private fun SettingsRows(
         "kids" -> KidsSetupDialog(app) { dialog = null }
         "region" -> {
             var code by remember { mutableStateOf(s.region) }
-            AlertDialog(
+            CompactDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text(tr("Region")) },
                 text = {
@@ -1061,13 +1061,13 @@ private fun SettingsRows(
                         OutlinedTextField(code, { code = it.filter(Char::isLetter).take(2).uppercase() }, singleLine = true)
                     }
                 },
-                confirmButton = { TextButton(onClick = { set { it.copy(region = code) }; app.rec.clearCache(); dialog = null }) { Text(tr("Save")) } },
-                dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
+                confirmButton = { DialogButton(onClick = { set { it.copy(region = code) }; app.rec.clearCache(); dialog = null }) { Text(tr("Save")) } },
+                dismissButton = { DialogButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
             )
         }
         "libsync" -> SyncLibraryDialog(app) { dialog = null }
         "phrase" -> SyncPhraseDialog(app) { dialog = null }
-        "export" -> AlertDialog(
+        "export" -> CompactDialog(
             onDismissRequest = { dialog = null },
             title = { Text(tr("Export")) },
             text = {
@@ -1087,9 +1087,9 @@ private fun SettingsRows(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
-        "takeout" -> AlertDialog(
+        "takeout" -> CompactDialog(
             onDismissRequest = { dialog = null },
             title = { Text(tr("Import from Google Takeout")) },
             text = {
@@ -1115,28 +1115,30 @@ private fun SettingsRows(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
         "server" -> ServerDialog(app) { dialog = null }
-        "speed" -> AlertDialog(
+        "speed" -> CompactDialog(
             onDismissRequest = { dialog = null },
             title = { Text(tr("Default speed")) },
             text = { Column { SpeedPicker(s.speed) { x -> set { it.copy(speed = x) } } } },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text(tr("Done")) } },
+            confirmButton = { DialogButton(onClick = { dialog = null }) { Text(tr("Done")) } },
         )
-        "clear" -> AlertDialog(
+        "clear" -> CompactDialog(
             onDismissRequest = { dialog = null },
+            danger = true,
             title = { Text(tr("Clear all watch history?")) },
             text = { Text(tr("Resume points are cleared too. This can't be undone.")) },
-            confirmButton = { TextButton(onClick = { app.store.clearHistory(); dialog = null }) { Text(tr("Clear")) } },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { app.store.clearHistory(); dialog = null }) { Text(tr("Clear")) } },
+            dismissButton = { DialogButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
-        "erase" -> AlertDialog(
+        "erase" -> CompactDialog(
             onDismissRequest = { dialog = null },
+            danger = true,
             title = { Text(tr("Erase everything?")) },
             text = { Text(tr("Liminal starts over as if it was just installed. Export a backup first if you may want it back. This can't be undone.")) },
-            confirmButton = { TextButton(onClick = { app.store.eraseAll(); dialog = null; app.toast(tr("Done")) }) { Text(tr("Erase")) } },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { app.store.eraseAll(); dialog = null; app.toast(tr("Done")) }) { Text(tr("Erase")) } },
+            dismissButton = { DialogButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
     }
 }
@@ -1179,12 +1181,13 @@ private fun PeopleItems(app: AppState) {
         val locked = p.pins[id] != null
         if (locked) PinDialog(app, tr("Remove {n}?").replace("{n}", who), { removing = null }, waitMs = { app.store.pinWait(id) }) { pin ->
             app.store.pinOk(id, pin).also { if (it) { app.store.removePerson(id); removing = null } }
-        } else AlertDialog(
+        } else CompactDialog(
             onDismissRequest = { removing = null },
+            danger = true,
             title = { Text(tr("Remove {n}?").replace("{n}", who)) },
             text = { Text(tr("Their library, history and settings on this device are deleted. What's on a Liminal server stays there.")) },
-            confirmButton = { TextButton(onClick = { app.store.removePerson(id); removing = null }) { Text(tr("Remove")) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { app.store.removePerson(id); removing = null }) { Text(tr("Remove")) } },
+            dismissButton = { DialogButton(onClick = { removing = null }) { Text(tr("Cancel")) } },
         )
     }
 }

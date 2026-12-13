@@ -166,20 +166,22 @@ fun LearnedScreen(app: AppState) {
         }
     }
     deleting?.let { n ->
-        AlertDialog(
+        CompactDialog(
             onDismissRequest = { deleting = null },
+            danger = true,
             title = { Text(tr("Delete the profile “{p}”?").replace("{p}", n)) },
             text = { Text(tr("What it learned is forgotten. Your library stays.")) },
-            confirmButton = { TextButton(onClick = { Profiles.delete(app.store, n); app.rec.clearCache(); clearHome(); deleting = null }) { Text(tr("Delete")) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { Profiles.delete(app.store, n); app.rec.clearCache(); clearHome(); deleting = null }) { Text(tr("Delete")) } },
+            dismissButton = { DialogButton(onClick = { deleting = null }) { Text(tr("Cancel")) } },
         )
     }
-    if (confirm) AlertDialog(
+    if (confirm) CompactDialog(
         onDismissRequest = { confirm = false },
+        danger = true,
         title = { Text(tr("Forget everything Liminal learned?")) },
         text = { Text(tr("Your subscriptions, history and playlists stay.")) },
-        confirmButton = { TextButton(onClick = { Learn.reset(app.store); RecSync.reset(app.store); app.rec.clearCache(); confirm = false }) { Text(tr("Start over")) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
+        confirmButton = { DialogButton(onClick = { Learn.reset(app.store); RecSync.reset(app.store); app.rec.clearCache(); confirm = false }) { Text(tr("Start over")) } },
+        dismissButton = { DialogButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
     )
 }
 

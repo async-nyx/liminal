@@ -108,7 +108,7 @@ internal fun ServerDialog(app: AppState, close: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var browser by remember { mutableStateOf<Pair<String, String>?>(null) }      // the page and its code, while waiting
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { if (!busy) close() },
         title = { Text(tr("Liminal server")) },
         text = {
@@ -177,7 +177,7 @@ internal fun ServerDialog(app: AppState, close: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && address.isNotBlank(), onClick = {
+            DialogButton(enabled = !busy && address.isNotBlank(), onClick = {
                 busy = true; error = null
                 app.scope.launch {
                     val e = app.sync.connect(address, user, pass, extra.trim())
@@ -186,7 +186,7 @@ internal fun ServerDialog(app: AppState, close: () -> Unit) {
                 }
             }) { Text(if (busy) tr("Connecting…") else tr("Connect")) }
         },
-        dismissButton = { TextButton(enabled = !busy || browser != null, onClick = { job?.cancel(); close() }) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(enabled = !busy || browser != null, onClick = { job?.cancel(); close() }) { Text(tr("Cancel")) } },
     )
 }
 

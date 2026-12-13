@@ -122,7 +122,7 @@ fun KidsSetupDialog(app: AppState, close: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     val ok = picked.value.isNotEmpty() && pin.length >= 4 && pin == again
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         icon = { Icon(Sym.Wellbeing.outline, null) },
         title = { Text(tr("Kids mode")) },
@@ -157,11 +157,11 @@ fun KidsSetupDialog(app: AppState, close: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { app.setKids(true, pin, picked.value.toList(), minutes); close(); app.go(Screen.Home) }, enabled = ok) {
+            DialogButton(onClick = { app.setKids(true, pin, picked.value.toList(), minutes); close(); app.go(Screen.Home) }, enabled = ok) {
                 Text(tr("Turn on"))
             }
         },
-        dismissButton = { TextButton(onClick = close) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(onClick = close) { Text(tr("Cancel")) } },
     )
 }
 

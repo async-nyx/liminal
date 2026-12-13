@@ -654,7 +654,7 @@ internal fun ImportPlaylistDialog(app: AppState, music: Boolean = true, done: ()
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    CompactDialog(
         onDismissRequest = { if (!busy) done() },
         title = { Text(tr("Import a playlist")) },
         text = {
@@ -667,11 +667,11 @@ internal fun ImportPlaylistDialog(app: AppState, music: Boolean = true, done: ()
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && text.isNotBlank(), onClick = {
+            DialogButton(enabled = !busy && text.isNotBlank(), onClick = {
                 val t = text.trim()
                 val id = Regex("list=([\\w-]+)").find(t)?.groupValues?.get(1)
                     ?: t.removePrefix("VL").takeIf { Regex("(PL|OLAK5uy_|RD|LL|FL|UU)[\\w-]{8,}").matches(it) }
-                if (id == null) { note = tr("That doesn't look like a playlist link"); return@TextButton }
+                if (id == null) { note = tr("That doesn't look like a playlist link"); return@DialogButton }
                 busy = true
                 app.scope.launch {
                     try {
@@ -701,7 +701,7 @@ internal fun ImportPlaylistDialog(app: AppState, music: Boolean = true, done: ()
                 }
             }) { Text(tr("Import")) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = done) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(enabled = !busy, onClick = done) { Text(tr("Cancel")) } },
     )
 }
 

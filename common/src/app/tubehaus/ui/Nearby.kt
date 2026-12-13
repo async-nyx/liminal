@@ -307,14 +307,14 @@ fun NearbyAsk(app: AppState) {
         app.serverCast.receive(app.serverCast.available && (app.platform.tv || on))
     }
     val ask = app.near.asking ?: return
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = { app.near.answer(false) },
         icon = { Icon(Sym.Cast.outline, null) },
         title = { Text(tr("Allow {d}?").replace("{d}", ask.second)) },
         text = { Text(if (app.near.askingSync) tr("This device on your Wi-Fi wants to sync its library with this one: both get everything either has. Allow it from now on?")
             else tr("This device on your Wi-Fi wants to play videos and control the player here. Allow it from now on?")) },
-        confirmButton = { TextButton(onClick = { app.near.answer(true) }) { Text(tr("Allow")) } },
-        dismissButton = { TextButton(onClick = { app.near.answer(false) }) { Text(tr("Don't allow")) } },
+        confirmButton = { DialogButton(onClick = { app.near.answer(true) }) { Text(tr("Allow")) } },
+        dismissButton = { DialogButton(onClick = { app.near.answer(false) }) { Text(tr("Don't allow")) } },
     )
 }
 
@@ -360,7 +360,7 @@ fun NearbyBanner(app: AppState) {
 fun RemoteDialog(app: AppState, id: String, close: () -> Unit) {
     val list by app.near.devices.collectAsState()
     val d = list.firstOrNull { it.id == id }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         icon = { Icon(kindIcon(d?.kind ?: "").outline, null) },
         title = { Text(d?.name ?: tr("Not found")) },
@@ -388,9 +388,9 @@ fun RemoteDialog(app: AppState, id: String, close: () -> Unit) {
             }
         },
         confirmButton = {
-            if (d?.now != null) TextButton(onClick = { app.near.takeOver(d); close() }) { Text(tr("Watch here")) }
+            if (d?.now != null) DialogButton(onClick = { app.near.takeOver(d); close() }) { Text(tr("Watch here")) }
         },
-        dismissButton = { TextButton(onClick = close) { Text(tr("Close")) } },
+        dismissButton = { DialogButton(onClick = close) { Text(tr("Close")) } },
     )
 }
 
@@ -398,7 +398,7 @@ fun RemoteDialog(app: AppState, id: String, close: () -> Unit) {
 @Composable
 fun SendToDialog(app: AppState, v: Video, close: () -> Unit) {
     val list by app.near.devices.collectAsState()
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         icon = { Icon(Sym.Cast.outline, null) },
         title = { Text(tr("Play on another device")) },
@@ -421,7 +421,7 @@ fun SendToDialog(app: AppState, v: Video, close: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text(tr("Close")) } },
+        confirmButton = { DialogButton(onClick = close) { Text(tr("Close")) } },
     )
 }
 
@@ -431,7 +431,7 @@ fun SendToDialog(app: AppState, v: Video, close: () -> Unit) {
 @Composable
 fun SyncPhraseDialog(app: AppState, close: () -> Unit) {
     var text by androidx.compose.runtime.remember { mutableStateOf(app.store.settings.value.syncPhrase) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         icon = { Icon(Sym.Lock.outline, null) },
         title = { Text(tr("Sync phrase")) },
@@ -456,19 +456,19 @@ fun SyncPhraseDialog(app: AppState, close: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = text.trim().length >= 12, onClick = {
+            DialogButton(enabled = text.trim().length >= 12, onClick = {
                 app.store.settings.update { it.copy(syncPhrase = text.trim(), nearby = true) }
                 close()
             }) { Text(tr("Save")) }
         },
-        dismissButton = { TextButton(onClick = close) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(onClick = close) { Text(tr("Cancel")) } },
     )
 }
 
 @Composable
 fun SyncLibraryDialog(app: AppState, close: () -> Unit) {
     val list by app.near.devices.collectAsState()
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         icon = { Icon(Sym.Cast.outline, null) },
         title = { Text(tr("Sync library")) },
@@ -489,6 +489,6 @@ fun SyncLibraryDialog(app: AppState, close: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text(tr("Close")) } },
+        confirmButton = { DialogButton(onClick = close) { Text(tr("Close")) } },
     )
 }

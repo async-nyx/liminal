@@ -103,7 +103,7 @@ fun SoundDialog(app: AppState, close: () -> Unit) {
     val can = app.platform.player.canSound
     val gains = eqGains(s)
     val preset = presetOf(gains)
-    androidx.compose.material3.AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         title = { androidx.compose.material3.Text(tr("Sound")) },
         text = {
@@ -149,9 +149,9 @@ fun SoundDialog(app: AppState, close: () -> Unit) {
                 Switchy(tr("For videos too"), tr("Use the equalizer and effects for videos as well (off: music only)"), s.soundVideo, can) { b -> set { it.copy(soundVideo = b) } }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = close) { Text(tr("Done")) } },
+        confirmButton = { DialogButton(onClick = close) { Text(tr("Done")) } },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = {
+            DialogButton(onClick = {
                 set { it.copy(soundNorm = true, soundVideo = false, eqOn = false, eqGains = emptyList(), soundWidth = 100, soundBalance = 0, nightSound = false) }
             }) { Text(tr("Reset")) }
         },

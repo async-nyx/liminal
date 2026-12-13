@@ -358,23 +358,25 @@ fun ManageSubsScreen(app: AppState) {
     if (newGroup) NameDialog(tr("New group"), "", { newGroup = false }) { app.store.newGroup(it); newGroup = false }
     renaming?.let { old -> NameDialog(tr("Rename"), old, { renaming = null }) { app.store.renameGroup(old, it); renaming = null } }
     deleting?.let { name ->
-        AlertDialog(
+        CompactDialog(
             onDismissRequest = { deleting = null },
+            danger = true,
             title = { Text(tr("Delete the group \"{g}\"?").replace("{g}", name)) },
             text = { Text(tr("The channels stay subscribed.")) },
-            confirmButton = { TextButton(onClick = { app.store.deleteGroup(name); deleting = null }) { Text(tr("Delete"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } },
+            confirmButton = { DialogButton(onClick = { app.store.deleteGroup(name); deleting = null }) { Text(tr("Delete")) } },
+            dismissButton = { DialogButton(onClick = { deleting = null }) { Text(tr("Cancel")) } },
         )
     }
     sorting?.let { cids -> GroupPicker(app, cids) { sorting = null; if (selecting) { selecting = false; picked = emptySet() } } }
-    if (confirm) AlertDialog(
+    if (confirm) CompactDialog(
         onDismissRequest = { confirm = false },
+        danger = true,
         title = { Text(tr("Unsubscribe from all {n} channels?").replace("{n}", "${all.size}")) },
         text = { Text(tr("Your history and playlists stay. You can import subscriptions again at any time.")) },
         confirmButton = {
-            TextButton(onClick = { app.store.unsubscribeAll(); confirm = false }) { Text(tr("Unsubscribe from all"), color = MaterialTheme.colorScheme.error) }
+            DialogButton(onClick = { app.store.unsubscribeAll(); confirm = false }) { Text(tr("Unsubscribe from all")) }
         },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
+        dismissButton = { DialogButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
     )
 }
 
@@ -836,25 +838,27 @@ fun LocalListScreen(app: AppState, key: String) {
         }
     } }
     if (rename && pl != null) NameDialog(tr("Rename playlist"), pl.title, { rename = false }) { app.store.renamePlaylist(key, it) }
-    if (delete && pl != null) AlertDialog(
+    if (delete && pl != null) CompactDialog(
         onDismissRequest = { delete = false },
+        danger = true,
         title = { Text(tr("Delete this playlist?")) },
-        confirmButton = { TextButton(onClick = { delete = false; app.back(); app.store.deletePlaylist(key) }) { Text(tr("Delete")) } },
-        dismissButton = { TextButton(onClick = { delete = false }) { Text(tr("Cancel")) } },
+        confirmButton = { DialogButton(onClick = { delete = false; app.back(); app.store.deletePlaylist(key) }) { Text(tr("Delete")) } },
+        dismissButton = { DialogButton(onClick = { delete = false }) { Text(tr("Cancel")) } },
     )
-    if (empty) AlertDialog(
+    if (empty) CompactDialog(
         onDismissRequest = { empty = false },
+        danger = true,
         title = { Text(tr("Remove all {n} videos from this list?").replace("{n}", "${all.size}")) },
         text = { Text(tr("The list stays, empty. This can't be undone.")) },
-        confirmButton = { TextButton(onClick = { empty = false; all.forEach { app.store.setInList(key, it, false) } }) { Text(tr("Remove")) } },
-        dismissButton = { TextButton(onClick = { empty = false }) { Text(tr("Cancel")) } },
+        confirmButton = { DialogButton(onClick = { empty = false; all.forEach { app.store.setInList(key, it, false) } }) { Text(tr("Remove")) } },
+        dismissButton = { DialogButton(onClick = { empty = false }) { Text(tr("Cancel")) } },
     )
-    if (clean) AlertDialog(
+    if (clean) CompactDialog(
         onDismissRequest = { clean = false },
         title = { Text(tr("Remove {n} watched videos from this list?").replace("{n}", "${watched.size}")) },
         text = { Text(tr("Videos you've watched to the end. They stay in your history.")) },
-        confirmButton = { TextButton(onClick = { clean = false; watched.forEach { app.store.setInList(key, it, false) } }) { Text(tr("Remove")) } },
-        dismissButton = { TextButton(onClick = { clean = false }) { Text(tr("Cancel")) } },
+        confirmButton = { DialogButton(onClick = { clean = false; watched.forEach { app.store.setInList(key, it, false) } }) { Text(tr("Remove")) } },
+        dismissButton = { DialogButton(onClick = { clean = false }) { Text(tr("Cancel")) } },
     )
 }
 
@@ -900,7 +904,7 @@ private fun GroupPicker(app: AppState, cids: Set<String>, dismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     // one channel, or several picked together: a group holds them when it holds all of them
     fun put(group: String, on: Boolean) { for (c in cids) app.store.setInGroup(group, c, on) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = dismiss,
         title = { Text(if (cids.size == 1) lib.subs[cids.first()]?.name?.ifEmpty { null } ?: tr("Groups") else tr("{n} channels").replace("{n}", "${cids.size}")) },
         text = {
@@ -921,19 +925,19 @@ private fun GroupPicker(app: AppState, cids: Set<String>, dismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = dismiss) { Text(tr("Done")) } },
+        confirmButton = { DialogButton(onClick = dismiss) { Text(tr("Done")) } },
     )
 }
 
 @Composable
 fun NameDialog(title: String, initial: String, dismiss: () -> Unit, ok: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it.take(150) }, singleLine = true, placeholder = { Text(tr("Name")) }) },
-        confirmButton = { TextButton(onClick = { if (name.isNotBlank()) { ok(name.trim()); dismiss() } }) { Text(tr("Save")) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(tr("Cancel")) } },
+        text = { OutlinedTextField(name, { name = it.take(150) }, singleLine = true, placeholder = { Text(tr("Name")) }, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { DialogButton(onClick = { if (name.isNotBlank()) { ok(name.trim()); dismiss() } }) { Text(tr("Save")) } },
+        dismissButton = { DialogButton(onClick = dismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -944,7 +948,7 @@ fun PlaylistPicker(v: Video, app: AppState, music: Boolean = false, dismiss: () 
     val lib by app.store.lib.state.collectAsState()
     var making by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf("") }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = dismiss,
         title = { Text(tr("Save to playlist")) },
         text = {
@@ -971,7 +975,7 @@ fun PlaylistPicker(v: Video, app: AppState, music: Boolean = false, dismiss: () 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = dismiss) { Text(tr("Done")) } },
+        confirmButton = { DialogButton(onClick = dismiss) { Text(tr("Done")) } },
     )
     if (making) NameDialog(tr("New playlist"), "", { making = false }) { app.store.newPlaylist(it, v, music) }
 }

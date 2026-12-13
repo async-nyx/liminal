@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 fun LicensesDialog(app: AppState, close: () -> Unit) {
     var full by remember { mutableStateOf(false) }
     val notices = remember { app.platform.bundledText("THIRD-PARTY-NOTICES.txt") }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = close,
         title = { Text(tr("Licenses and source")) },
         text = {
@@ -55,9 +55,9 @@ fun LicensesDialog(app: AppState, close: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text(tr("Close")) } },
+        confirmButton = { DialogButton(onClick = close) { Text(tr("Close")) } },
         dismissButton = {
-            if (!full && notices != null) TextButton(onClick = { full = true }) { Text(tr("Full license texts")) }
+            if (!full && notices != null) DialogButton(onClick = { full = true }) { Text(tr("Full license texts")) }
         },
     )
 }

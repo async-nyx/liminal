@@ -127,7 +127,7 @@ fun FeedDialog(app: AppState, old: CustomFeed?, done: () -> Unit) {
     var name by remember { mutableStateOf(old?.name ?: "") }
     var prompt by remember { mutableStateOf(old?.prompt ?: "") }
     val taken = name.trim() != old?.name && app.store.settings.value.feeds.any { it.name == name.trim() }
-    AlertDialog(
+    CompactDialog(
         onDismissRequest = done,
         title = { Text(tr(if (old == null) "New custom feed" else "Edit feed")) },
         text = {
@@ -142,7 +142,7 @@ fun FeedDialog(app: AppState, old: CustomFeed?, done: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && prompt.isNotBlank() && !taken, onClick = {
+            DialogButton(enabled = name.isNotBlank() && prompt.isNotBlank() && !taken, onClick = {
                 val nf = CustomFeed(name.trim(), prompt.trim())
                 app.store.settings.update { s -> s.copy(feeds = if (old == null) s.feeds + nf else s.feeds.map { if (it.name == old.name) nf else it }) }
                 done()
@@ -150,13 +150,11 @@ fun FeedDialog(app: AppState, old: CustomFeed?, done: () -> Unit) {
             }) { Text(tr("Save")) }
         },
         dismissButton = {
-            Row {
-                if (old != null) TextButton(onClick = {
-                    app.store.settings.update { s -> s.copy(feeds = s.feeds.filter { it.name != old.name }) }
-                    done(); app.back()
-                }) { Text(tr("Delete")) }
-                TextButton(onClick = done) { Text(tr("Cancel")) }
-            }
+            if (old != null) DialogButton(role = DialogRole.Danger, onClick = {
+                app.store.settings.update { s -> s.copy(feeds = s.feeds.filter { it.name != old.name }) }
+                done(); app.back()
+            }) { Text(tr("Delete")) }
+            DialogButton(onClick = done) { Text(tr("Cancel")) }
         },
     )
 }
