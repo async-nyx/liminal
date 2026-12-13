@@ -151,6 +151,23 @@ fun SubsScreen(app: AppState) {
         header = {
             Column {
                 if (lib.groups.isNotEmpty()) tabs()
+                // Liminal 3.4 (phone): one row, the search taking the width, Manage and Refresh as round icons at its end
+                if (compact && LocalLook.current == LIMINAL) {
+                    if (group != null) Text(
+                        tr(if (app.store.settings.value.groupDays >= 30) "Each channel's newest video from the last 30 days, if you haven't watched it" else "Each channel's newest video from the last 7 days, if you haven't watched it"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                    )
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SearchField(query, { query = it }, tr("Search this feed"), Modifier.weight(1f))
+                        IconButton(onClick = { app.go(Screen.ManageSubs) }, modifier = Modifier.padding(start = 4.dp).size(40.dp)) {
+                            Icon(Sym.Settings.outline, tr("Manage"), Modifier.size(22.dp))
+                        }
+                        IconButton(onClick = { scope.launch { load(true) } }, modifier = Modifier.size(40.dp)) {
+                            Icon(Sym.Replay.outline, tr("Refresh"), Modifier.size(22.dp))
+                        }
+                    }
+                } else {
                 // above the search, where they're seen at once
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (group != null) Text(
@@ -164,6 +181,7 @@ fun SubsScreen(app: AppState) {
                     PillButton(tr("Refresh"), Sym.Replay.outline, height = 36.dp, modifier = Modifier.padding(start = 8.dp)) { scope.launch { load(true) } }
                 }
                 if (compact) SearchField(query, { query = it }, tr("Search this feed"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(strip, key = { it.key }) { (cid, s) ->
