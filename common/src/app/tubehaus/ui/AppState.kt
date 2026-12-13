@@ -276,6 +276,18 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     /** a channel tab's loaded videos and where it was scrolled, for Back from a video opened there (Discord: it started
      *  over at the top); a channel opened anew starts fresh */
     internal val keptPages = Capped<Any, Any>(24)
+
+    /**
+     * Liminal 3.4: the system is short of memory: the lists kept for other pages go but the last few, with
+     * the kept searches and channel tabs and the pictures held in memory (they come back from the disk cache).
+     * The page on screen and the video playing are not touched.
+     */
+    fun onMemoryPressure() {
+        ListCache.trim()
+        searchMemos.clear()
+        keptPages.clear()
+        runCatching { coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache?.clear() }
+    }
     /** the sound's pitch in semitones (Speed page), for this session */
     var pitch by mutableStateOf(0f)
     /** Android picture-in-picture: only the video is drawn */

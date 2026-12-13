@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.window.WindowDraggableArea
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -111,7 +112,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Liminal Playground · controls",
-        state = rememberWindowState(size = DpSize(230.dp, Iphone14.height)),
+        state = rememberWindowState(size = DpSize(260.dp, Iphone14.height)),
     ) {
         Box(Modifier.background(Color(0xFF2B2D31)).padding(8.dp)) { Controls(state) }
     }
@@ -119,11 +120,15 @@ fun main() = application {
 
 @Composable
 private fun Controls(state: AppState) {
-    Column(Modifier.width(200.dp).fillMaxHeight().padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.width(200.dp).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Screen", color = Color.White, fontSize = 13.sp)
         for (p in Page.entries) OutlinedButton(onClick = { open(state, p) }) { Text(p.name, color = Color.White) }
         Text("Player", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         for (m in PlayerMock.entries) OutlinedButton(onClick = { mockPlayer(state, m) }) { Text(m.name, color = Color.White, fontSize = 12.sp) }
+        Text("Cache", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        OutlinedButton(onClick = { TabTest.run(state) }) { Text("Tab test", color = Color.White, fontSize = 12.sp) }
+        OutlinedButton(onClick = { state.onMemoryPressure() }) { Text("Memory warning", color = Color.White, fontSize = 12.sp) }
+        if (TabTest.report.isNotEmpty()) Text(TabTest.report, color = Color(0xFFDADCE0), fontSize = 11.sp, lineHeight = 15.sp)
         Text("Theme", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 1) } }) { Text("Light", color = Color.White) }
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 2) } }) { Text("Dark", color = Color.White) }

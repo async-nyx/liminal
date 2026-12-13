@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.ComposeUIViewController
+import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
 import app.tubehaus.data.Store
 import app.tubehaus.patch.TubePatch
 import app.tubehaus.engine.Video
@@ -67,6 +68,10 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ -> state.store.flush() }
     center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.sync.refreshSoon()
+    }
+    // Liminal 3.4: short of memory: the kept lists and pictures go (the open page and the player stay)
+    center.addObserverForName(UIApplicationDidReceiveMemoryWarningNotification, null, NSOperationQueue.mainQueue) { _ ->
+        state.onMemoryPressure()
     }
     // Liminal (F-01, F-02, F-05): the built-in, pinned engine and patch only; nothing is fetched or
     // read from the Files folder, at start or when the app comes back

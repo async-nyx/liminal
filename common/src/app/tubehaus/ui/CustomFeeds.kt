@@ -99,7 +99,8 @@ object Feeds {
 fun FeedScreen(app: AppState, name: String) {
     val f = app.store.settings.value.feeds.firstOrNull { it.name == name } ?: run { Empty(tr("This feed was removed")); return }
     val scope = rememberCoroutineScope { Quiet }
-    val pager = rememberPager("feed:" + f.name + "\u0000" + f.prompt, { Feeds.first(f) }, { Feeds.more(f, it) })
+    val ck = "feed:" + f.name + "\u0000" + f.prompt
+    val pager = rememberCachedPager(ck, { Feeds.first(f) }, { Feeds.more(f, it) })
     var editing by remember { mutableStateOf(false) }
     if (editing) FeedDialog(app, f) { editing = false }
     val header: @Composable () -> Unit = {
@@ -115,7 +116,8 @@ fun FeedScreen(app: AppState, name: String) {
         pager.items.isEmpty() && pager.error != null -> Problem(pager.error!!) { scope.launch { pager.load() } }
         pager.items.isEmpty() && (pager.loading || !pager.started) -> Skeleton()
         pager.items.isEmpty() -> Column { header(); Empty(tr("Nothing found for these words. Try others")) }
-        else -> ItemGrid(pager.items, app, loading = pager.loading, onEnd = { pager.loadMore() }, header = header, playsOn = true)
+        else -> ItemGrid(pager.items, app, state = rememberCachedGridState(ck), loading = pager.loading, onEnd = { pager.loadMore() }, header = header, playsOn = true,
+            refresh = { ListCache.refresh(ck, pager) })
     }
 }
 

@@ -101,10 +101,12 @@ import kotlin.math.roundToInt
 fun HomeFeed(
     items: List<Item>, app: AppState, loading: Boolean, onEnd: suspend () -> Unit,
     hero: Boolean, header: @Composable () -> Unit, refresh: (suspend () -> Unit)? = null,
+    state: androidx.compose.foundation.lazy.grid.LazyGridState? = null,
 ) {
     // a computer: YouTube's website's home, a grid of videos with Shorts in one row across it
     if (app.desk && !app.discover) DeskFeed(app, items, loading, onEnd, header, refresh)
     else if (LocalLook.current == 3 && !app.discover && !app.platform.tv) Home2(app, items, loading, onEnd, header, refresh)
+    else if (state != null) ItemGrid(items, app, state = state, loading = loading, onEnd = onEnd, hero = hero, header = header, refresh = refresh)
     else ItemGrid(items, app, loading = loading, onEnd = onEnd, hero = hero, header = header, refresh = refresh)
 }
 

@@ -527,6 +527,8 @@ internal fun Shell(app: AppState) {
                   val move = remember { app.lastMove }
                   // Liminal 3.4: one of Home's chips: in from the side it sits on
                   val chip = remember { ChipSlide.take() }
+                  // Liminal 3.4: a page already loaded comes in from 70 %, not from nothing (no white flash between tabs)
+                  val floor = if (LocalLook.current == LIMINAL && cur !is Screen.Watch) 0.7f else 0f
                   val shown = remember { Animatable(if (cur is Screen.Watch || cur is Screen.Shorts) 1f else 0f) }
                   LaunchedEffect(Unit) { shown.animateTo(1f, if (chip != 0) tween(260, easing = Motion.out) else if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
                   Box(Modifier.fillMaxSize().then(if (swipeBack && !shortsOver) backSwipe else Modifier).graphicsLayer {
@@ -540,7 +542,7 @@ internal fun Shell(app: AppState) {
                           shape = Round(28.dp * peek); clip = true
                       }
                       val rest = 1f - shown.value
-                      alpha = shown.value
+                      alpha = floor + (1f - floor) * shown.value
                       when (move) {
                           // the music player rises from the mini player, as a sheet
                           1 -> if (cur is Screen.NowPlaying) translationY = rest * 72.dp.toPx() else translationX += rest * 40.dp.toPx()

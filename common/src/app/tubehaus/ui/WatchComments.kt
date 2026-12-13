@@ -126,7 +126,7 @@ internal fun Comments(app: AppState, token: String, info: Details? = app.playbac
     // "Top" and "Newest", as YouTube offers them; each is its own list
     val sorts = info?.takeIf { it.commentsToken == token }?.commentSorts ?: emptyList()
     var sorted by remember(token) { mutableStateOf(token) }
-    val pager = rememberPager(sorted, { YouTube.comments(sorted) }, { YouTube.comments(it) })
+    val pager = rememberCachedPager("comments:$sorted", { YouTube.comments(sorted) }, { YouTube.comments(it) })
     // a TV hands in the list's state: its remote scrolls it with up and down (TvWatch)
     LazyColumn(Modifier.fillMaxSize(), state = list ?: rememberLazyListState()) {
         if (sorts.size > 1) item("sorts") {
@@ -183,7 +183,7 @@ internal fun LazyListScope.related(app: AppState, big: Boolean, thumb: Dp = 200.
 /** A card under the buttons: "Comments" and two lines of the first one; a tap opens them all. */
 @Composable
 internal fun CommentsTeaser(token: String, count: String = "", open: () -> Unit) {
-    val pager = rememberPager(token, { YouTube.comments(token) }, { YouTube.comments(it) })
+    val pager = rememberCachedPager("comments:$token", { YouTube.comments(token) }, { YouTube.comments(it) })
     val first = pager.items.firstOrNull()
     // Liminal 3.4: a flat row, "Comments 1.2K" and one line of the first one; a tap opens them all
     if (LocalLook.current == LIMINAL) {
@@ -279,7 +279,7 @@ internal fun CommentView(app: AppState, c: Comment, reply: Boolean = false) {
         }
     }
     if (showReplies && c.repliesToken != null) {
-        val pager = rememberPager(c.repliesToken, { YouTube.comments(c.repliesToken) }, { YouTube.comments(it) })
+        val pager = rememberCachedPager("replies:" + c.repliesToken, { YouTube.comments(c.repliesToken) }, { YouTube.comments(it) })
         val scope = rememberCoroutineScope { Quiet }
         for (r in pager.items) CommentView(app, r, reply = true)
         if (pager.loading) Busy()

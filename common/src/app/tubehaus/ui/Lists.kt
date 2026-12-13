@@ -125,6 +125,24 @@ class Pager<T>(private val first: suspend () -> Page<T>, private val more: suspe
         } finally { loading = false }
     }
 
+    /** Liminal 3.4: a fresh first page loading behind the one shown (stale-while-revalidate) */
+    var refreshing by mutableStateOf(false)
+        private set
+
+    /**
+     * the first page again, while the list stays as it is: on success it takes the new one's place (rows the
+     * grid already shows keep their place, by their keys); on failure nothing changes. True when it was replaced.
+     */
+    suspend fun revalidate(): Boolean {
+        if (loading || refreshing) return false
+        refreshing = true
+        return try {
+            val p = first()
+            if (p.items.isNotEmpty()) { items.clear(); items.addAll(p.items); next = p.next; error = null; failed = null; empty = 0 }
+            true
+        } catch (e: Exception) { false } finally { refreshing = false }
+    }
+
     /** the next page's token when asking for it failed: a list can offer to try again */
     var failed by mutableStateOf<String?>(null)
         private set
@@ -137,6 +155,72 @@ fun <T> rememberPager(key: Any?, first: suspend () -> Page<T>, more: suspend (St
     val p = remember(key) { Pager(first, more) }
     LaunchedEffect(key) { if (!p.started) p.load() }
     return p
+}
+
+/**
+ * Liminal 3.4: the lists kept between visits (tabs, Home's chips, a video's comments): at most 16 kept, each fresh
+ * for ten minutes; where each list was scrolled; one request per list at a time. Loads run on a scope of their
+ * own, so leaving a page while it loads doesn't throw the request away: coming back finds it done.
+ * [trim] is for when the system is short of memory.
+ */
+object ListCache {
+    val pages = app.liminal.core.ScreenCache<Any, Pager<*>>(16, 10 * 60_000L) { app.tubehaus.engine.Sys.nowMs() }
+    val scrolls: MutableMap<Any, Pair<Int, Int>> = Capped(48)
+    val inflight = app.liminal.core.Inflight<Any>()
+    /** when each list's last load failed: a visit within [app.liminal.core.Visit.RETRY_MS] shows the error, no new request */
+    private val failedAt = HashMap<Any, Long>()
+    /** network loads started from here (the playground's tab test counts them) */
+    var requests = 0
+        private set
+    /** the same, by list */
+    val requestsBy = HashMap<Any, Int>()
+    fun count(key: Any) { requests++; requestsBy[key] = (requestsBy[key] ?: 0) + 1 }
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main + Quiet)
+
+    internal fun <T> visit(key: Any, p: Pager<T>) {
+        when (app.liminal.core.Visit.of(true, p.items.isNotEmpty(), p.loading || p.refreshing || inflight.busy(key), pages.isStale(key))) {
+            app.liminal.core.Visit.LOAD -> if (p.error != null && !app.liminal.core.Visit.retryAllowed(failedAt[key] ?: 0L, app.tubehaus.engine.Sys.nowMs())) {
+                // failed a moment ago: the page shows the error and its Try again
+            } else if (inflight.begin(key)) {
+                count(key)
+                scope.launch {
+                    try { p.load(); if (p.error == null) { pages.markFresh(key); failedAt.remove(key) } else failedAt[key] = app.tubehaus.engine.Sys.nowMs() }
+                    finally { inflight.end(key) }
+                }
+            }
+            app.liminal.core.Visit.SHOW_AND_REVALIDATE -> if (inflight.begin(key)) {
+                count(key)
+                scope.launch { try { if (p.revalidate()) pages.markFresh(key) } finally { inflight.end(key) } }
+            }
+            else -> {}
+        }
+    }
+
+    /** pulled down: a fresh first page now, the list kept on screen meanwhile */
+    suspend fun <T> refresh(key: Any, p: Pager<T>) {
+        if (!inflight.begin(key)) return
+        count(key)
+        try { if (p.revalidate()) pages.markFresh(key) } finally { inflight.end(key) }
+    }
+
+    fun trim() { pages.trimTo(3); scrolls.clear() }
+}
+
+/** [rememberPager], kept in [ListCache]: back to the page shows what was loaded at once, where it was scrolled */
+@Composable
+fun <T> rememberCachedPager(key: Any, first: suspend () -> Page<T>, more: suspend (String) -> Page<T>): Pager<T> {
+    @Suppress("UNCHECKED_CAST")
+    val p = remember(key) { (ListCache.pages[key] as? Pager<T>) ?: Pager(first, more).also { ListCache.pages.put(key, it) } }
+    LaunchedEffect(key) { ListCache.visit(key, p) }
+    return p
+}
+
+/** a grid's scroll kept in [ListCache] under [key] */
+@Composable
+fun rememberCachedGridState(key: Any): LazyGridState {
+    val st = remember(key) { val at = ListCache.scrolls[key]; LazyGridState(at?.first ?: 0, at?.second ?: 0) }
+    DisposableEffect(key, st) { onDispose { ListCache.scrolls[key] = st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset } }
+    return st
 }
 
 /** [rememberPager], kept in [kept] past the page: Back to it shows what was loaded, not a new first page */

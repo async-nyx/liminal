@@ -77,8 +77,10 @@ fun Screen.underHome(): Boolean = this == Screen.Home || this == Screen.Subs || 
 fun TopicScreen(app: AppState, key: String) {
     val id = TOPICS[key] ?: return
     val scope = rememberCoroutineScope { Quiet }
-    val pager = if (key == "Podcasts") rememberPager("topic:$key", { YouTube.search("podcast", YouTube.Filter.VIDEOS) }, { YouTube.searchMore(it) })
-        else rememberPager("topic:$key", { YouTube.channel(id, null as String?).items }, { YouTube.browseMore(it) })
+    // Liminal 3.4: kept between visits (ListCache): back to a chip shows its list at once, where it was scrolled
+    val ck = "topic:$key"
+    val pager = if (key == "Podcasts") rememberCachedPager(ck, { YouTube.search("podcast", YouTube.Filter.VIDEOS) }, { YouTube.searchMore(it) })
+        else rememberCachedPager(ck, { YouTube.channel(id, null as String?).items }, { YouTube.browseMore(it) })
     val noShorts = app.noShorts
     val items: List<Item> = pager.items.filter { !(noShorts && it is Video && it.short) && !(it is Video && it.members) }
     // a topic opened from "More" has a title above it; the top tabs already say which one is open
@@ -92,8 +94,9 @@ fun TopicScreen(app: AppState, key: String) {
             Empty(tr("YouTube shows nothing here for your region"))
         }
         else -> ItemGrid(
-            items, app, loading = pager.loading, onEnd = { pager.loadMore() },
+            items, app, state = rememberCachedGridState(ck), loading = pager.loading, onEnd = { pager.loadMore() },
             header = { if (titled) SectionTitle(tr(key)) },
+            refresh = { ListCache.refresh(ck, pager) },
         )
     }
 }
@@ -130,7 +133,8 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
     ) {
         val lim = LocalLook.current == LIMINAL && !app.platform.tv
         // Liminal 3.4: Home is one chip; the feed's modes stay as they were set
-        if (onHome && lim) Chip(true, onClick = { HomeCtl.show(0) }, label = tr("Home"))
+        // already on Home: nothing to do (it doesn't reload); pull down for a fresh one
+        if (onHome && lim) Chip(true, onClick = { if (homeMode(app) != 0) HomeCtl.show(0) }, label = tr("Home"))
         if (onHome && !lim) {
             val mode = homeMode(app)
             Chip(mode == 0, onClick = { HomeCtl.show(0) }, label = tr("All"))

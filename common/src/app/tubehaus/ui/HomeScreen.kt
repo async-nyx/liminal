@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import app.liminal.core.Visit
 import app.tubehaus.engine.Sys
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.DropdownMenu
@@ -91,6 +92,13 @@ internal suspend fun AppState.saveHomeSnap(items: List<Item>) = withContext(Sys.
 private object HomeCache {
     val items = mutableStateListOf<Item>()
     var at = 0L
+    /** Liminal 3.4: when a load last began, so a failed one isn't tried again on every visit (30 s apart at least) */
+    var triedAt = 0L
+    /** when asking for more at the end of the list last brought nothing (or failed): the end waits 30 s before asking again */
+    var endAt = 0L
+    // Liminal 3.4: kept with the list, so leaving Home while it loads doesn't lose the load or show a ring again
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
 }
 
 /** what the chips over the home feed (drawn with the top tabs, one row) ask the feed to do */
@@ -118,12 +126,17 @@ fun HomeScreen(app: AppState) {
         TopicPicker(app) { askTopics = false }
         return
     }
-    val scope = rememberCoroutineScope { Quiet }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    // loads go on past this page (ListCache's scope): Home left mid-load finds them done on its return
+    val scope = ListCache.scope
+    val loading = HomeCache.loading
+    val error = HomeCache.error
     suspend fun load(more: Boolean) {
-        if (loading) return
-        loading = true; error = null
+        if (HomeCache.loading) return
+        // the end of a short list comes into view on every visit: it asks again only after a while
+        if (more && !Visit.retryAllowed(HomeCache.endAt, Sys.nowMs())) return
+        HomeCache.loading = true; HomeCache.error = null
+        if (!more) { HomeCache.triedAt = Sys.nowMs(); HomeCache.endAt = 0L }
+        ListCache.count(if (more) "home+more" else "home")
         try {
             val skip = if (more) HomeCache.items.map { it.id }.toSet() else emptySet()
             val got = if (app.discover) app.rec.discover(40, skip)
@@ -132,14 +145,16 @@ fun HomeScreen(app: AppState) {
             if (!more) HomeCache.items.clear()
             val before = HomeCache.items.size
             HomeCache.items.addAll(got.filter { g -> HomeCache.items.none { it.id == g.id } })
+            if (more) HomeCache.endAt = if (HomeCache.items.size == before) Sys.nowMs() else 0L
             // a focused Home ran out of what's close to you: say so, Discover is the way further
             if (more && HomeCache.items.size == before && app.store.settings.value.homeFocused && !app.discover && !app.newToYou)
                 app.toast(tr("That's everything close to what you watch. Discover has more"))
             HomeCache.at = Sys.nowMs()
             if (!more && !app.discover && !app.newToYou) app.saveHomeSnap(HomeCache.items.toList())
         } catch (e: Exception) {
-            error = e.message ?: tr("Something went wrong")
-        } finally { loading = false }
+            if (more) HomeCache.endAt = Sys.nowMs()
+            HomeCache.error = e.message ?: tr("Something went wrong")
+        } finally { HomeCache.loading = false }
     }
     LaunchedEffect(Unit) {
         // the app just opened: the last Home at once, while the fresh one loads (HomeCache.at stays 0, so it does)
@@ -147,7 +162,9 @@ fun HomeScreen(app: AppState) {
             val last = app.readHomeSnap()
             if (HomeCache.items.isEmpty()) HomeCache.items.addAll(last)
         }
-        if (HomeCache.items.isEmpty() || Sys.nowMs() - HomeCache.at > 30 * 60_000) load(false)
+        // stale or missing, and not just tried (a failed load waits 30 s, or a pull, before the next)
+        val due = HomeCache.items.isEmpty() || Sys.nowMs() - HomeCache.at > 30 * 60_000
+        if (due && Visit.retryAllowed(HomeCache.triedAt, Sys.nowMs())) scope.launch { load(false) }
     }
     // the chip already chosen, tapped again, brings a fresh feed (as does the refresh at the end)
     HomeCtl.fresh = { app.rec.clearCache(); scope.launch { load(false) }; Unit }
@@ -161,7 +178,7 @@ fun HomeScreen(app: AppState) {
         HomeCache.items.isEmpty() && error != null -> Problem(error!!) { scope.launch { load(false) } }
         HomeCache.items.isEmpty() -> Empty(tr("Nothing to show yet. Search for something you like"))
         else -> HomeFeed(
-            HomeCache.items, app, loading = loading,
+            HomeCache.items, app, loading = loading, state = rememberCachedGridState("home:" + homeMode(app)),
             onEnd = { load(true) },
             hero = LocalLook.current == 1 && !app.discover,
             refresh = { app.rec.clearCache(); load(false) },
