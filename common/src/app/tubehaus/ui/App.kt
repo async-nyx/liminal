@@ -108,6 +108,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -676,15 +677,20 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     val shape = Round(BAR_R)
     // Material's own bar: flat, full width, on the bottom edge, the open tab in a coloured pill
     val m3 = !apple && app.store.settings.state.collectAsState().value.phoneBar == "m3"
+    val capsule = if (c.background.luminance() < 0.5f) Color(0xFF26272E) else Color.White
     Column(if (m3) Modifier.fillMaxWidth().background(c.surfaceContainer).windowInsetsPadding(NavigationBarDefaults.windowInsets)
-        // Liminal 3.4: flat, full width, the page's colour, a hairline on top; no shadow, no capsule
-        else Modifier.fillMaxWidth().background(c.background).drawBehind {
-            drawLine(c.outlineVariant, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 0.5.dp.toPx())
-        }.windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
+        // Liminal 3.4: a capsule floating a little above the bottom edge, inset from the sides; the page's colour round it
+        else Modifier.fillMaxWidth().background(c.background).windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp)) {
         CompositionLocalProvider(LocalM3Bar provides m3) {
         Box(
             if (m3) Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 4.dp)
-            else Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
+            // one flat fill and a hairline edge, a faint shadow under it: no blur (it costs every frame on a phone)
+            else Modifier.fillMaxWidth().height(58.dp)
+                .shadow(10.dp, Round(50), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
+                .clip(Round(50)).background(capsule)
+                .border(0.5.dp, c.outlineVariant.copy(alpha = 0.7f), Round(50))
+                .padding(5.dp),
         ) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again
             androidx.compose.animation.AnimatedContent(
@@ -725,20 +731,30 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     }
 }
 
-/** Liminal 3.4: one tab of the flat bar. The open one is filled and darker; no pill, no spring, no animation */
+/** Liminal 3.4: one tab of the floating capsule. The open one sits on a soft pill the height of the bar, which fades in */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.FlatTab(t: Tab, sel: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val pill by animateFloatAsState(if (sel) 1f else 0f, tween(if (sel) 200 else 120, easing = Motion.out))
+    val soft = accentSoft
     Column(
         Modifier.weight(1f).fillMaxHeight()
             .selectable(sel, interactionSource = null, indication = null, role = Role.Tab, onClick = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); onClick()
-            }),
+            })
+            .drawBehind {
+                if (pill > 0.01f) {
+                    val s = 0.92f + 0.08f * pill
+                    val w = size.width * s; val h = size.height * s
+                    drawRoundRect(soft.copy(alpha = pill), Offset((size.width - w) / 2, (size.height - h) / 2),
+                        androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         // icons only; the name is still read out by VoiceOver
-        Icon(if (sel) t.on else t.off, t.label, Modifier.size(26.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
+        Icon(if (sel) t.on else t.off, t.label, Modifier.size(25.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
     }
 }
 
