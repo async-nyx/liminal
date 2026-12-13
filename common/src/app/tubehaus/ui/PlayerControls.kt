@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -808,12 +809,15 @@ private fun TouchOverlay(
         }
         // bottom: time, full screen, seek bar
         Column(
-            // outside full screen the whole group sits 10 dp lower: the seek line on the video's bottom edge,
-            // the time and the full screen button right above it
+            // outside full screen the group sits 6 dp lower: the seek line just above the video's bottom edge,
+            // high enough that its round handle isn't cut off by the video's box
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp) else it.offset(y = 10.dp) },
+                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp) else it.offset(y = 6.dp) },
         ) {
-            Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // outside full screen the row comes 12 dp down toward the line. It is drawn over the seek bar's touch area,
+            // so a press low on the full screen button doesn't seek
+            Row(Modifier.fillMaxWidth().zIndex(1f).offset(y = if (fullscreen) 0.dp else 12.dp).height(44.dp).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 TimePills(app, st, dragging, remaining, Modifier.weight(1f), toLive = { player.seekTo(st.durationMs); poke() }) { remaining = !remaining; poke() }
                 if (st.speed != 1f) Text("${st.speed}x", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(end = 6.dp).height(28.dp).clip(CircleShape).background(PILL).clickable(onClick = openSettings).wrapContentHeight().padding(horizontal = 12.dp))
