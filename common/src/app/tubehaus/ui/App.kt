@@ -559,7 +559,9 @@ internal fun Shell(app: AppState) {
                   // Liminal 3.4: a page already loaded comes in from 70 %, not from nothing (no white flash between tabs)
                   val limPage = LocalLook.current == LIMINAL
                   val floor = if (limPage && cur !is Screen.Watch) 0.7f else 0f
-                  val shown = remember { Animatable(if (cur is Screen.Watch || cur is Screen.Shorts) 1f else 0f) }
+                  // a phone's search page is there at once: sliding it in while the keyboard rises stuttered
+                  val atOnce = cur is Screen.Watch || cur is Screen.Shorts || (cur is Screen.Search && app.platform.touch)
+                  val shown = remember { Animatable(if (atOnce) 1f else 0f) }
                   LaunchedEffect(Unit) { shown.animateTo(1f, if (chip != 0) tween(260, easing = Motion.out) else if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
                   Box(Modifier.fillMaxSize().then(if (swipeBack && !shortsOver) backSwipe else Modifier).graphicsLayer {
                       translationX = if (shortsOver) 0f else edge.value * size.width

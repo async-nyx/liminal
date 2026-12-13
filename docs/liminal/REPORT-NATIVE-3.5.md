@@ -78,6 +78,15 @@ Now it keeps only the sides and the keyboard clear.
 Run 49123073899: the IPA job took 41 min, of which `linkReleaseFrameworkIosArm64` took 39. The workflow
 now passes `-Pliminal.profilePhases=true`, so the next log shows which compiler phase costs it.
 
+Run 49145268747 (commit 9f224d24, cms GC, diagnostics): the IPA job took 40 min, the Gradle link 37 min.
+Largest phases from `link.log` (some are nested): LTO bitcode 619 s, object files 382 s, module bitcode
+optimisation 360 s, devirtualisation 317 s, redundant static initialisers 195 s. The log is 236k lines,
+so turn `-Xprofile-phases` off for ordinary builds.
+
+## Search opening (reported on 9f224d24, not yet built)
+
+The search page slid in 40 dp from the right while the keyboard rose. On touch devices it now appears in place.
+
 ## Open
 
 - Measure on the iPhone: opening timeline, scroll, mini player, memory by owner, GC.
