@@ -255,7 +255,7 @@ fun Modifier.warmOnPress(app: AppState, v: Video): Modifier {
                 }
                 @Suppress("UNREACHABLE_CODE") false
             } ?: true
-            if (still && !app.platform.metered()) { Perf.count("warm on press"); Streams.prefetch(app.scope, v.id); Infos.prefetch(app.scope, v.id) }
+            if (still && !Calm.moving && !Energy.saving && !app.platform.metered()) { Perf.count("warm on press"); Streams.prefetch(app.scope, v.id); Infos.prefetch(app.scope, v.id) }
         }
     }
 }

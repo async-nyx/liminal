@@ -85,6 +85,13 @@ fun Empty(msg: String) {
     }
 }
 
+/** the picture an item's card shows, as Thumb and the playlist row ask for it */
+internal fun pictureOf(it: Item): String? = when (it) {
+    is Video -> if (it.author.endsWith("- Topic") || it.author.endsWith("- 주제")) "https://i.ytimg.com/vi/" + it.id + "/mqdefault.jpg" else it.thumb
+    is Playlist -> app.tubehaus.engine.imageUrl(it.thumb).ifEmpty { null }
+    else -> null
+}
+
 private fun idOf(x: Any?): Any? = (x as? Item)?.id ?: (x as? app.tubehaus.engine.Comment)?.id ?: x
 
 /** Loads a first page, then more pages as the end of the list comes into view. */
@@ -110,11 +117,12 @@ class Pager<T>(private val first: suspend () -> Page<T>, private val more: suspe
     }
 
     suspend fun loadMore() {
+        if (next == null && failed != null && failedMs.elapsedNow().inWholeMilliseconds > 10_000) retry()
         val t = next ?: return
         if (loading) return
         loading = true
         try {
-            val p = more(t)
+            val p = askAgain(t)
             // Liminal 3.4: a fresh first page took the list's place meanwhile: this page belongs to the old one
             if (next != t) return
             val have = items.map(::idOf).toHashSet()
@@ -128,8 +136,25 @@ class Pager<T>(private val first: suspend () -> Page<T>, private val more: suspe
             throw e
         } catch (e: Exception) {
             // the list ends here, but the page can be asked for again ([retry])
-            if (next == t) { failed = t; next = null }
+            if (next == t) { failed = t; next = null; failedMs = kotlin.time.TimeSource.Monotonic.markNow() }
         } finally { loading = false }
+    }
+
+    private var failedMs = kotlin.time.TimeSource.Monotonic.markNow()
+
+    /** a passing network error must not end the list: the page is asked up to three times */
+    private suspend fun askAgain(t: String): Page<T> {
+        var tries = 0
+        while (true) {
+            try {
+                return more(t)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (++tries > 2) throw e
+                kotlinx.coroutines.delay(1_200L * tries)
+            }
+        }
     }
 
     /** Liminal 3.4: a fresh first page loading behind the one shown (stale-while-revalidate) */
@@ -279,13 +304,7 @@ fun ItemGrid(
     val rows = rows || LocalCompact.current && app.platform.touch && !app.platform.tv &&
         app.store.settings.state.collectAsState().value.compactList
     val scope = rememberCoroutineScope { Quiet }
-    if (onEnd != null) {
-        LaunchedEffect(state, items.size) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-                if (last >= state.layoutInfo.totalItemsCount - 4) scope.launch { onEnd() }
-            }
-        }
-    }
+    if (onEnd != null) ReachEnd(state, items.size, state::seen, onEnd)
     val dismissed = app.store.taste.state.collectAsState().value.hiddenVideos.toSet()
     val own = app.ownList()
     val hideWatched = app.store.settings.state.collectAsState().value.hideWatched
@@ -293,6 +312,7 @@ fun ItemGrid(
     val words = app.store.settings.state.collectAsState().value.blockWords
     val slop = aiSlopSet(app)
     val list = items.distinctBy { it.id }.filter { own || !(it is Video && (it.id in dismissed || hideWatched && seenToEnd(pos[it.id]) || blockedBy(words, it) || it.channelId in slop)) }
+    if (app.platform.touch) PicturesAhead(app, state, list.map { it.id }, state::seen) { pictureOf(list[it]) }
     // TV: the first card takes the remote's focus when the list arrives, so the arrows work at once
     val tv = LocalPlatform.current.tv
     val first = remember { FocusRequester() }

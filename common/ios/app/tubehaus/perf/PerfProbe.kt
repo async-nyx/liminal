@@ -34,6 +34,22 @@ import platform.darwin.mach_msg_type_number_tVar
 import platform.darwin.mach_task_self_
 import platform.darwin.natural_tVar
 import platform.darwin.task_info
+import platform.darwin.task_threads
+import platform.darwin.thread_info
+import platform.darwin.thread_basic_info
+import platform.darwin.THREAD_BASIC_INFO
+import kotlinx.cinterop.UIntVar
+import platform.darwin.mach_port_deallocate
+import platform.darwin.vm_deallocate
+import platform.posix.pthread_from_mach_thread_np
+import platform.posix.pthread_getname_np
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CPointerVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
+import kotlinx.cinterop.set
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.value
 import platform.darwin.task_vm_info_data_t
 import platform.darwin.vm_address_tVar
 import platform.darwin.vm_kernel_page_size
@@ -65,7 +81,7 @@ private class FrameTicker : NSObject() {
  *
  * - a CADisplayLink on the main run loop: the time between two of its calls is the frame time the user
  *   sees; a late call means the main thread (where Compose draws) was busy;
- * - a watchdog on a background thread that pings the main thread every 10 ms: no answer for 50 ms is a
+ * - a watchdog on a background thread that pings the main thread every 25 ms: no answer for 50 ms is a
  *   stall, noted with the Perf span the main thread was in;
  * - once a second: getrusage (CPU of every thread), task_vm_info.phys_footprint (the memory iOS counts
  *   against the app), the thermal state, the battery level, Kotlin/Native's last GC pause.
@@ -137,9 +153,12 @@ object PerfProbe {
         var lastEpoch = gc()?.first ?: -1L
         ackAt = 0L; pingAt = 0L
         var seconds = 0
+        val until = Perf.nanos() + 600_000_000_000L
         while (currentCoroutineContext().isActive) {
-            delay(10)
+            delay(25)
             val now = Perf.nanos()
+            // left on, it would cost battery for nothing
+            if (now > until) { Perf.note("recording stopped by itself after 10 min"); Perf.stop(); break }
             val p = pingAt
             val a = ackAt
             if (a >= p) {
@@ -174,6 +193,54 @@ object PerfProbe {
                 nextSample = now + 1_000_000_000L
             }
         }
+    }
+
+    private var vitalAt = 0L
+    private var threadCpu = HashMap<UInt, Long>()
+
+    /**
+     * One reading for the temperature log, on the main thread: the app's processor use since the last one
+     * (100 % = one core), the threads that used it, heat, battery and memory.
+     */
+    fun vitals(): String {
+        UIDevice.currentDevice.batteryMonitoringEnabled = true
+        val now = Perf.nanos()
+        val byName = HashMap<String, Long>()
+        val seen = HashMap<UInt, Long>()
+        memScoped {
+            val list = alloc<CPointerVar<UIntVar>>()
+            val count = alloc<mach_msg_type_number_tVar>()
+            if (task_threads(mach_task_self_, list.ptr, count.ptr) != KERN_SUCCESS) return@memScoped
+            val ports = list.value ?: return@memScoped
+            val name = allocArray<ByteVar>(64)
+            for (i in 0 until count.value.toInt()) {
+                val port = ports[i]
+                val info = alloc<thread_basic_info>()
+                val n = alloc<mach_msg_type_number_tVar>()
+                n.value = (sizeOf<thread_basic_info>() / sizeOf<natural_tVar>()).convert()
+                if (thread_info(port, THREAD_BASIC_INFO.convert(), info.ptr.reinterpret(), n.ptr) == KERN_SUCCESS) {
+                    val us = info.user_time.seconds * 1_000_000L + info.user_time.microseconds +
+                        info.system_time.seconds * 1_000_000L + info.system_time.microseconds
+                    seen[port] = us
+                    val used = us - (threadCpu[port] ?: 0L)
+                    name[0] = 0
+                    pthread_from_mach_thread_np(port)?.let { pthread_getname_np(it, name, 64u) }
+                    val key = if (i == 0) "main" else name.toKString().ifEmpty { "unnamed" }.take(28)
+                    byName[key] = (byName[key] ?: 0L) + used.coerceAtLeast(0L)
+                }
+                mach_port_deallocate(mach_task_self_, port)
+            }
+            vm_deallocate(mach_task_self_, ports.rawValue.toLong().toULong().convert(), (count.value.toLong() * sizeOf<UIntVar>()).convert())
+        }
+        val wall = ((now - vitalAt) / 1000L).coerceAtLeast(1L)
+        val first = vitalAt == 0L
+        vitalAt = now
+        threadCpu = seen
+        fun pct(us: Long) = (us * 100L / wall).toInt()
+        val cpu = if (first) "first reading" else "cpu " + pct(byName.values.sum()) + "% [" +
+            byName.entries.sortedByDescending { it.value }.take(4).filter { pct(it.value) > 0 }.joinToString(", ") { it.key + " " + pct(it.value) } + "]"
+        val level = (UIDevice.currentDevice.batteryLevel * 100).toInt()
+        return "thermal ${NSProcessInfo.processInfo.thermalState.value} · $cpu · ${footprintMb().toInt()} MB · battery $level%"
     }
 
     /** CPU time of the whole app (every thread), microseconds */

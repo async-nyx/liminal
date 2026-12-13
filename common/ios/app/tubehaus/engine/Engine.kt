@@ -170,8 +170,8 @@ object Engine {
             if (done != null) return finish(done)
             if (reqs.isEmpty()) {
                 // nothing asked: the engine is between steps (or stuck); look again shortly
-                if (++idle > 3000) throw YtError("The YouTube engine didn't answer", YtError.Kind.OTHER)
-                delay(5)
+                if (++idle > 420) throw YtError("The YouTube engine didn't answer", YtError.Kind.OTHER)
+                delay(if (idle <= 20) 5 else if (idle <= 200) 20 else 50)
                 continue
             }
             idle = 0

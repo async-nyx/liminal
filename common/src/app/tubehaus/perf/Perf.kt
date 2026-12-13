@@ -77,6 +77,14 @@ object Perf {
         if (!available) return
         val f = "$dataDir/perf-flags.txt".toPath()
         flagsFile = f
+        val log = "$dataDir/perf-vitals.txt".toPath()
+        vitalsFile = log
+        runCatching {
+            if (FileSystem.SYSTEM.exists(log)) {
+                vitals.addAll(FileSystem.SYSTEM.read(log) { readUtf8() }.lines().takeLast(150))
+                vitals.addLast("— app started again —")
+            }
+        }
         runCatching {
             if (FileSystem.SYSTEM.exists(f)) FileSystem.SYSTEM.read(f) { readUtf8() }.lines().forEach { line ->
                 val (k, v) = line.split('=').let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) == "1") }
@@ -121,6 +129,21 @@ object Perf {
 
     fun reset() = lock.run {
         groups.clear(); spans.clear(); counters.clear(); events.clear(); opens.clear(); worst.clear(); notes.clear(); startedAt = if (recording) nanos() else 0L
+    }
+
+    // ---------------------------------------------------------------- the temperature log
+
+    private val vitals = ArrayDeque<String>()
+    private var vitalsFile: Path? = null
+
+    /** one line every 20 s of a test build, kept across starts so a hot spell can be read afterwards */
+    fun vital(line: String) {
+        if (!available) return
+        lock.run {
+            vitals.addLast("${(nanos() / 1_000_000_000L)}s $line")
+            while (vitals.size > 180) vitals.removeFirst()
+            vitalsFile?.let { f -> runCatching { FileSystem.SYSTEM.write(f) { writeUtf8(vitals.joinToString("\n")) } } }
+        }
     }
 
     // ---------------------------------------------------------------- what is recorded
@@ -366,6 +389,10 @@ object Perf {
             if (g.peak.isNotEmpty()) sb.append("  at peak: ").append(g.peak).append('\n')
         }
         if (memory.isNotEmpty()) sb.append("\nmemory now: ").append(memory).append('\n')
+        if (vitals.isNotEmpty()) {
+            sb.append("\ntemperature log (every 20 s, newest last):\n")
+            vitals.toList().takeLast(30).forEach { sb.append("  ").append(it).append('\n') }
+        }
         if (opens.isNotEmpty()) {
             sb.append("\nopening a video, ms after the tap:\n")
             for (o in opens) {
@@ -402,6 +429,7 @@ object Perf {
             put("app", "Liminal"); put("version", version); put("device", device); put("seconds", r1(t()))
             put("switches", Fix.signature())
             put("memoryNow", memory)
+            put("vitals", buildJsonArray { vitals.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             put("opens", buildJsonArray {
                 opens.forEach { o -> add(buildJsonObject { put("id", o.id); put("tag", o.tag); o.steps.forEach { (k, v) -> put(k, v) } }) }
             })

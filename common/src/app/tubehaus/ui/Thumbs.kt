@@ -111,7 +111,7 @@ private object ChannelAvatars {
     private val gate = Semaphore(3)
 
     suspend fun fetch(app: AppState, id: String) {
-        if (asking.containsKey(id)) return
+        if (asking.containsKey(id) || Energy.saving) return
         asking[id] = true
         Perf.count("avatar fetch")
         try {

@@ -65,7 +65,7 @@ fun LazyColumn(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     content: LazyListScope.() -> Unit,
-) = androidx.compose.foundation.lazy.LazyColumn(modifier, state, contentPadding.roomed(), reverseLayout, verticalArrangement,
+) = androidx.compose.foundation.lazy.LazyColumn(modifier.calmTaps(state, state::itemAt), state, contentPadding.roomed(), reverseLayout, verticalArrangement,
     horizontalAlignment, flingBehavior, userScrollEnabled, content = content)
 
 @Composable
@@ -79,7 +79,7 @@ fun LazyRow(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     content: LazyListScope.() -> Unit,
-) = androidx.compose.foundation.lazy.LazyRow(modifier, state, contentPadding, reverseLayout, horizontalArrangement,
+) = androidx.compose.foundation.lazy.LazyRow(modifier.calmTaps(state, state::itemAt), state, contentPadding, reverseLayout, horizontalArrangement,
     verticalAlignment, flingBehavior, userScrollEnabled, content = content)
 
 @Composable
@@ -94,7 +94,7 @@ fun LazyVerticalGrid(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     content: LazyGridScope.() -> Unit,
-) = androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns, modifier, state, contentPadding.roomed(), reverseLayout,
+) = androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns, modifier.calmTaps(state, state::itemAt), state, contentPadding.roomed(), reverseLayout,
     verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
 
 @Composable
@@ -109,5 +109,5 @@ fun LazyHorizontalGrid(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     content: LazyGridScope.() -> Unit,
-) = androidx.compose.foundation.lazy.grid.LazyHorizontalGrid(rows, modifier, state, contentPadding, reverseLayout,
+) = androidx.compose.foundation.lazy.grid.LazyHorizontalGrid(rows, modifier.calmTaps(state, state::itemAt), state, contentPadding, reverseLayout,
     horizontalArrangement, verticalArrangement, flingBehavior, userScrollEnabled, content = content)

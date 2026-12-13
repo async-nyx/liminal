@@ -85,6 +85,7 @@ import platform.AVFoundation.preferredForwardBufferDuration
 import platform.AVFoundation.configuredTimeOffsetFromLive
 import platform.AVFoundation.automaticallyPreservesTimeOffsetFromLive
 import platform.AVFoundation.preferredMaximumResolution
+import platform.CoreGraphics.CGSize
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.AVFoundation.mediaSelectionGroupForMediaCharacteristic
@@ -196,7 +197,9 @@ class IosPlayer : VideoPlayer {
     private fun pace(): Long = when {
         !st.value.firstFrame || startAt >= 0 -> if (st.value.error == null && !background) 30L else 500L
         st.value.playing && !background -> 250L
-        else -> 500L
+        st.value.playing -> 500L
+        // paused: nothing moves by itself
+        else -> 1000L
     }
     private var background = false
 
@@ -236,6 +239,7 @@ class IosPlayer : VideoPlayer {
             PlaybackPolicy.Leave.AUDIO_ONLY -> {
                 picture.detach()
                 detached = true
+                capForSound()
                 if (av.rate == 0f) av.playImmediatelyAtRate(opts.speed)
             }
             PlaybackPolicy.Leave.PAUSE -> pause()
@@ -246,6 +250,28 @@ class IosPlayer : VideoPlayer {
     private fun back() {
         background = false
         if (detached) { picture.attach(av); detached = false }
+        uncap()
+    }
+
+    /** the picture's size asked for before the app left, while only the sound is heard */
+    private var capped: Pair<AVPlayerItem, CValue<CGSize>>? = null
+
+    /**
+     * With no picture on screen there is no use fetching a large one: the list is asked for 480p at most
+     * until the app is back (YouTube's 480p carries the same sound as the higher ones). A list being read
+     * far ahead is left alone, or the small picture would be what was kept.
+     */
+    private fun capForSound() {
+        val item = av.currentItem ?: return
+        if (capped != null || item.preferredForwardBufferDuration > 60.0) return
+        capped = item to item.preferredMaximumResolution
+        limit(item, 480)
+    }
+
+    private fun uncap() {
+        val (item, was) = capped ?: return
+        capped = null
+        item.preferredMaximumResolution = was
     }
 
     private fun interrupted(info: Map<Any?, *>?) {

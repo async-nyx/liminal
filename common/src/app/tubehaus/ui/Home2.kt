@@ -303,12 +303,8 @@ private fun YtFeed(app: AppState, items: List<Item>, loading: Boolean, onEnd: su
     val shorts = "shorts" !in prefs.homeHidden
     val compact = prefs.compactList
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope { Quiet }
-    LaunchedEffect(list, items.size) {
-        snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (last >= list.layoutInfo.totalItemsCount - 4) scope.launch { onEnd() }
-        }
-    }
+    ReachEnd(list, items.size, list::seen, onEnd)
+    PicturesAhead(app, list, videos.map { it.id }, list::seen) { pictureOf(videos[it]) }
     Refreshable(app, refresh, atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }, toTop = {
         if (list.firstVisibleItemIndex > 6) list.scrollToItem(6)
         list.animateScrollToItem(0)
