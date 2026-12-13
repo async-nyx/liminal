@@ -87,6 +87,36 @@ so turn `-Xprofile-phases` off for ordinary builds.
 
 The search page slid in 40 dp from the right while the keyboard rose. On touch devices it now appears in place.
 
+## Round 2 (after round 1 on the iPhone; not yet built)
+
+Reported: fast scrolling outruns loading and lists stall; videos open by accident; 4x only loads; the phone gets
+very hot (P0); the in-app logo is wrong.
+
+| Item | Change | On the iPhone |
+|---|---|---|
+| Lists stalling | Next page asked earlier by scroll speed and again while the end is in sight; a failed page is retried (it used to end the list) | NOT TESTED |
+| Loading behind a fast scroll | Thumbnails of the next items fetched ahead. Compose's row prefetch stays off (it crashed on Android) | NOT TESTED |
+| Accidental opens | A lift that stopped a moving list, slid over 10 dp, or landed on a replaced item opens nothing; no stream prefetch while a list moves | NOT TESTED |
+| Above 2x | The rate is set and AVPlayer waits for its buffer instead of starting at once; 60 s kept ahead; after repeated stops, a message offers 2x. The cause is read from the code, not shown on a device | NOT TESTED |
+| Speed sheet | Quiet keys, thin slider, colour on the chosen speed only | Desktop screenshot |
+| Bottom bar | 53 dp (was 48), 4 dp lower, 90 % opaque | Desktop screenshot |
+| AI video filter | The existing AiSList filter under its own heading; off by default | NOT TESTED |
+| Heat | See below | NOT TESTED |
+| Logo and opening animation | Waiting for the choice of the official mark | — |
+
+### Heat and energy
+
+No cause is proven. Found and changed: the recorder could stay on with a thread waking 100 times a second (now on
+demand only, no polling, ends by itself); the engine asked 200 times a second while idle between steps; a paused
+player ticked twice a second; sound in the background fetched the full picture (now 480p at most until return);
+when hot or in Low Power Mode, work fetched ahead waits. The concurrent GC (round 1) is a possible contributor:
+the per-thread line of the heat test shows its thread.
+
+### Not done
+
+Splash animation and logo; the 650-690 MB footprint; offline download speed; restoring the screen after iOS ends
+the app; battery and temperature over 1-2 hours; diagnostics off against on in the same conditions.
+
 ## Open
 
 - Measure on the iPhone: opening timeline, scroll, mini player, memory by owner, GC.

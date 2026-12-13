@@ -1,5 +1,8 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -194,6 +197,10 @@ fun ColumnScope.SpeedPicker(start: Float, pick: (Float) -> Unit) {
         x = r
         pick(r)
     }
+    if (LocalLook.current == LIMINAL && LocalPlatform.current.touch) {
+        QuietSpeed(x, ::put)
+        return
+    }
     Text(speedText(x), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
         modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,6 +218,36 @@ fun ColumnScope.SpeedPicker(start: Float, pick: (Float) -> Unit) {
     Text(tr("Above 2x the sound may skip on some devices"), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             .let { if (x > 2f) it else it.alpha(0f).clearAndSetSemantics {} })
+}
+
+private val QUIET_SPEEDS = listOf(0.5f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f, 4f)
+
+/** Liminal 3.5: the speed, a thin slider and the speeds as quiet keys; colour only on the one chosen */
+@Composable
+private fun ColumnScope.QuietSpeed(x: Float, put: (Float) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val line = c.onSurface.copy(alpha = 0.12f)
+    Text(speedText(x), fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
+    Slider(x, put, valueRange = 0.25f..4f, modifier = Modifier.padding(horizontal = 24.dp),
+        thumb = { Box(Modifier.size(18.dp).clip(CircleShape).background(c.onSurface)) },
+        track = {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(Round(50)).background(line)) {
+                Box(Modifier.fillMaxWidth(((x - 0.25f) / 3.75f).coerceIn(0f, 1f)).fillMaxHeight().background(c.onSurface.copy(alpha = 0.55f)))
+            }
+        })
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in QUIET_SPEEDS.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (v in row) {
+                val on = kotlin.math.abs(x - v) < 0.01f
+                Box(Modifier.weight(1f).height(40.dp).clip(Round(12.dp)).background(if (on) accentSoft else c.onSurface.copy(alpha = 0.05f))
+                    .selectable(on, role = Role.RadioButton) { put(v) }, contentAlignment = Alignment.Center) {
+                    Text(if (v == 1f) tr("Normal") else speedText(v).replace(".0x", "x"), fontSize = 14.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) accent else c.onSurface)
+                }
+            }
+        }
+    }
 }
 
 /** the player's speed page: the speed as [SpeedPicker], then the pitch */

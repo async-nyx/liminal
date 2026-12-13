@@ -1,5 +1,10 @@
 package app.tubehaus.ui
 
+import app.liminal.core.PlaybackPolicy
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import app.tubehaus.engine.Sys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,6 +90,26 @@ fun PlayerExtrasEffects(app: AppState) {
     val fx = if (set.btnPicture) set.picture else PictureFx()
     if (app.player.canPicture) LaunchedEffect(fx) { app.player.setPicture(fx) }
     if (app.player.canBoost) LaunchedEffect(set.btnBoost) { if (!set.btnBoost) { boosts.remove(app); app.player.setBoost(1f) } }
+    SpeedCheck(app)
+}
+
+/** above 2x, playback that keeps stopping to load is said so, with the way back to 2x; the speed is never changed unasked */
+@Composable
+private fun SpeedCheck(app: AppState) {
+    LaunchedEffect(app) {
+        val watch = PlaybackPolicy.SpeedStalls()
+        var of: String? = ""
+        var speed = 1f
+        fun tell() = app.toast(tr("Playback can't keep up at this speed"), tr("Play at 2x")) { app.playback.setSpeed(2f) }
+        app.player.state.map { Triple(it.videoId, it.speed, it.speed > 2f && it.buffering && it.firstFrame) }.distinctUntilChanged()
+            .collectLatest { (id, x, waiting) ->
+                if (id != of || x != speed) { of = id; speed = x; watch.reset() }
+                if (waiting) {
+                    if (watch.stalled(Sys.nowMs())) tell()
+                    else { delay(8_000); if (watch.stuck()) tell() }
+                }
+            }
+    }
 }
 
 /** the speed: the wheel over it turns it 0.1x a notch (0.1x to 4x), a click puts it back to 1x */

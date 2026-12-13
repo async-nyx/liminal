@@ -793,10 +793,14 @@ private fun SettingsRows(
                 }, Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
+        r.row("focus", tr("Hide related videos")) { Toggle(tr("Hide related videos"), tr("Nothing suggested next to or under a video"), s.hideRelated) { b -> set { it.copy(hideRelated = b) } } }
+        r.group("focus", tr("AI video filter"))
         r.row("focus", tr("Hide AI-made channels") + " ai slop aislist generated filter") {
             Toggle(tr("Hide AI-made channels"), tr("Channels on AiSList, a community list of AI-generated channels, are left out of Home, search and related videos, and others it warns about are marked. Not your subscriptions. The list (CC BY-NC 4.0) is fetched from GitHub once a day"), s.aiSlop) { b -> set { it.copy(aiSlop = b) } }
         }
-        r.row("focus", tr("Hide related videos")) { Toggle(tr("Hide related videos"), tr("Nothing suggested next to or under a video"), s.hideRelated) { b -> set { it.copy(hideRelated = b) } } }
+        r.row("focus", tr("AI video filter") + " loc ai note") {
+            Note(tr("Only channels on the list are hidden: some AI videos still get through, and the list can be wrong. A title that only mentions AI is never a reason."))
+        }
         // immersive mode: what is left under the video, down to just the player
         r.group("focus", tr("Immersive mode"))
         r.row("focus", tr("Under the video") + tr("Immersive mode")) {

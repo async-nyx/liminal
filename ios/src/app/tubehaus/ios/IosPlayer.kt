@@ -82,6 +82,7 @@ import platform.AVFoundation.duration
 import platform.AVFoundation.pause
 import platform.AVFoundation.playImmediatelyAtRate
 import platform.AVFoundation.preferredForwardBufferDuration
+import platform.AVFoundation.canPlayFastForward
 import platform.AVFoundation.configuredTimeOffsetFromLive
 import platform.AVFoundation.automaticallyPreservesTimeOffsetFromLive
 import platform.AVFoundation.preferredMaximumResolution
@@ -240,7 +241,7 @@ class IosPlayer : VideoPlayer {
                 picture.detach()
                 detached = true
                 capForSound()
-                if (av.rate == 0f) av.playImmediatelyAtRate(opts.speed)
+                if (av.rate == 0f) go(opts.speed)
             }
             PlaybackPolicy.Leave.PAUSE -> pause()
             PlaybackPolicy.Leave.PIP, PlaybackPolicy.Leave.NOTHING -> {}
@@ -314,7 +315,7 @@ class IosPlayer : VideoPlayer {
         val ended = dur > 0 && pos >= dur - 0.4 && !playing
         if (ended && opts.loop) {
             av.seekToTime(CMTimeMake(0, 1000))
-            av.playImmediatelyAtRate(opts.speed)
+            go(opts.speed)
         }
         val itemFailed = item.status == AVPlayerItemStatusFailed
         // the picture is on screen; or, with no layer showing it, the clock has run past where it started
@@ -371,13 +372,13 @@ class IosPlayer : VideoPlayer {
             listsLoader = loader
             val item = AVPlayerItem(asset = asset)
             limit(item, opts.maxHeight)
-            if (readAhead) item.preferredForwardBufferDuration = 1200.0
+            item.preferredForwardBufferDuration = ahead()
             av.replaceCurrentItemWithPlayerItem(item)
             audioPicked = false
             startAt = atMs
             st.update { it.copy(heights = heights(lists.getValue(HlsBridge.MASTER))) }
             noticeDue = true
-            if (opts.autoplay || atMs > 0) av.playImmediatelyAtRate(opts.speed) else av.pause()
+            if (opts.autoplay || atMs > 0) go(opts.speed) else av.pause()
         }
     }
 
@@ -408,7 +409,7 @@ class IosPlayer : VideoPlayer {
         val item = if (headers == null) AVPlayerItem(uRL = NSURL(string = hls))
             else AVPlayerItem(asset = AVURLAsset(uRL = NSURL(string = hls), options = mapOf<Any?, Any>("AVURLAssetHTTPHeaderFieldsKey" to headers)))
         limit(item, o.maxHeight)
-        if (readAhead) item.preferredForwardBufferDuration = 1200.0
+        item.preferredForwardBufferDuration = ahead(o.speed)
         // live: 8 s behind the edge (two segments), kept there
         if (s.live) { item.configuredTimeOffsetFromLive = CMTimeMake(8_000, 1000); item.automaticallyPreservesTimeOffsetFromLive = true }
         av.replaceCurrentItemWithPlayerItem(item)
@@ -418,7 +419,7 @@ class IosPlayer : VideoPlayer {
             speed = o.speed, captions = o.captions, firstFrame = false)
         app.tubehaus.perf.Perf.openStep(s.id, "load")
         startTicking()
-        if (o.autoplay) av.playImmediatelyAtRate(o.speed) else av.pause()
+        if (o.autoplay) go(o.speed) else av.pause()
         // the qualities on offer, from the HLS master list
         heightsJob?.cancel()
         heightsJob = scope.launch {
@@ -463,7 +464,7 @@ class IosPlayer : VideoPlayer {
     override fun play() {
         if (st.value.ended) av.seekToTime(CMTimeMake(0, 1000))
         AVAudioSession.sharedInstance().setActive(true, error = null)
-        av.playImmediatelyAtRate(opts.speed)
+        go(opts.speed)
         st.update { it.copy(playing = true, ended = false) }
     }
 
@@ -480,8 +481,28 @@ class IosPlayer : VideoPlayer {
 
     override fun setSpeed(x: Float) {
         opts = opts.copy(speed = x)
+        av.currentItem?.let {
+            it.preferredForwardBufferDuration = ahead()
+            // what this stream says it can do, for a test build's report
+            if (x > 2f) app.tubehaus.perf.Perf.note("speed ${x}x, fast forward ${if (it.canPlayFastForward) "yes" else "no"}, source ${stream?.client}")
+        }
         if (av.rate > 0f) av.rate = x
         st.update { it.copy(speed = x) }
+    }
+
+    /**
+     * Up to 2x playback starts at once. Faster, the buffer empties as soon as it fills if AVPlayer is told to
+     * start regardless, and it stops over and over: setting the rate lets it wait until it can keep going.
+     */
+    private fun go(speed: Float) {
+        if (speed > 2f) av.rate = speed else av.playImmediatelyAtRate(speed)
+    }
+
+    /** seconds of video kept ahead; 0 lets AVPlayer choose */
+    private fun ahead(speed: Float = opts.speed): Double = when {
+        readAhead -> 1200.0
+        speed > 2f -> 60.0
+        else -> 0.0
     }
 
     override fun setHeight(h: Int) {
@@ -511,7 +532,7 @@ class IosPlayer : VideoPlayer {
     override fun setReadAhead(long: Boolean) {
         // 0 lets AVPlayer choose (a few seconds to a minute)
         readAhead = long
-        av.currentItem?.preferredForwardBufferDuration = if (long) 1200.0 else 0.0
+        av.currentItem?.preferredForwardBufferDuration = ahead()
     }
 
     override fun stop() {

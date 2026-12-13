@@ -24,6 +24,21 @@ class ScrollPolicyTest {
         assertNull(ScrollPolicy.againMs(4))
     }
 
+    @Test fun saysOnceThatASpeedCannotBeKept() {
+        val s = PlaybackPolicy.SpeedStalls()
+        assertFalse(s.stalled(0)); assertFalse(s.stalled(5_000))
+        assertTrue(s.stalled(9_000))
+        assertFalse(s.stalled(10_000))
+        assertFalse(s.stuck())
+        s.reset()
+        assertTrue(s.stuck())
+    }
+
+    @Test fun rareStopsAreNotASpeedProblem() {
+        val s = PlaybackPolicy.SpeedStalls()
+        assertFalse((0..5).any { s.stalled(it * 40_000L) })
+    }
+
     @Test fun onlyAStillTapOnAStillListOpens() {
         assertFalse(ScrollPolicy.accidentalTap(false, 5_000, 3f, 8f, false))
         assertTrue(ScrollPolicy.accidentalTap(true, 5_000, 0f, 8f, false))

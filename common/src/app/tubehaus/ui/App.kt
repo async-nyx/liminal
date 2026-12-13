@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -708,17 +710,20 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     val shape = Round(BAR_R)
     // Material's own bar: flat, full width, on the bottom edge, the open tab in a coloured pill
     val m3 = !apple && app.store.settings.state.collectAsState().value.phoneBar == "m3"
-    val capsule = if (c.background.luminance() < 0.5f) Color(0xFF26272E) else Color.White
+    // a little of the page shows through (no blur: it would cost every frame)
+    val capsule = (if (c.background.luminance() < 0.5f) Color(0xFF26272E) else Color.White).copy(alpha = 0.90f)
     Column(if (m3) Modifier.fillMaxWidth().background(c.surfaceContainer).windowInsetsPadding(NavigationBarDefaults.windowInsets)
         // Liminal 3.4: a capsule floating a little above the bottom edge, inset from the sides; the page's colour round it
         // edge to edge: nothing behind the capsule, the page shows around it
-        else Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)
-            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp)) {
+        // Liminal 3.5: 4 dp lower than the home indicator's strip would put it
+        else Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp +
+                (NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding() - 4.dp).coerceAtLeast(0.dp))) {
         CompositionLocalProvider(LocalM3Bar provides m3) {
         Box(
             if (m3) Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 4.dp)
             // one flat fill and a hairline edge, a faint shadow under it: no blur (it costs every frame on a phone)
-            else Modifier.fillMaxWidth().height(48.dp)
+            else Modifier.fillMaxWidth().height(53.dp)
                 .shadow(10.dp, Round(50), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
                 .clip(Round(50)).background(capsule)
                 .border(0.5.dp, c.outlineVariant.copy(alpha = 0.7f), Round(50))
