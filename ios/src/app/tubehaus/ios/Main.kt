@@ -82,6 +82,8 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     }
     return ComposeUIViewController {
         val settings by state.store.settings.state.collectAsState()
+        // Liminal (S-01): background play and PiP on leave follow Settings
+        LaunchedEffect(settings.backgroundPlay, settings.pipOnLeave) { platform.player.setLeave(settings.backgroundPlay, settings.pipOnLeave) }
         // outside full screen the app stays clear of the status bar and the home indicator;
         // the strip behind them takes the theme's background
         val dark = when (settings.dark) { 1 -> false; 2, 3 -> true; else -> isSystemInDarkTheme() }

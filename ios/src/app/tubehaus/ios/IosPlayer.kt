@@ -42,6 +42,19 @@ import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
+import platform.AVFAudio.AVAudioSessionInterruptionNotification
+import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
+import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
+import platform.AVFAudio.AVAudioSessionRouteChangeNotification
+import platform.AVFAudio.AVAudioSessionRouteChangeReasonKey
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSNumber
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationState
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import app.liminal.core.PlaybackPolicy
 import platform.AVFoundation.AVLayerVideoGravityResizeAspect
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVKit.AVPictureInPictureController
@@ -152,9 +165,11 @@ class IosPlayer : VideoPlayer {
     }
 
     init {
-        // sound even with the silent switch on, and the audio keeps playing with the screen locked
+        // sound even with the silent switch on, and the audio keeps playing with the screen locked.
+        // Liminal (S-01): the session is made active only when something plays ([play]), so opening the
+        // app doesn't stop another app's music
         AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, error = null)
-        AVAudioSession.sharedInstance().setActive(true, error = null)
+        observe()
         // AVPlayer would pick the audio track in the device's language (an auto-dub in Dutch, say) over the original
         av.appliesMediaSelectionCriteriaAutomatically = false
         scope.launch {
@@ -162,6 +177,66 @@ class IosPlayer : VideoPlayer {
                 tick()
                 delay(250)
             }
+        }
+    }
+
+    // Liminal (S-01): background play without picture in picture, and audio interruptions
+
+    /** Settings → Background play, and Picture in picture when leaving the app (off by default) */
+    private var backgroundPlay = true
+    private var pipOnLeave = false
+    /** whether it was playing when an interruption (a call, Siri, an alarm) began */
+    private var playingBeforeInterruption = false
+    /** the picture was taken off the player so the sound goes on in the background */
+    private var detached = false
+
+    fun setLeave(background: Boolean, pip: Boolean) {
+        backgroundPlay = background
+        pipOnLeave = pip
+        picture.autoPip(PlaybackPolicy.autoPip(pip))
+    }
+
+    private fun observe() {
+        val c = NSNotificationCenter.defaultCenter
+        val q = NSOperationQueue.mainQueue
+        c.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, q) { _ -> left() }
+        c.addObserverForName(UIApplicationWillEnterForegroundNotification, null, q) { _ -> back() }
+        c.addObserverForName(AVAudioSessionInterruptionNotification, null, q) { n -> interrupted(n?.userInfo) }
+        c.addObserverForName(AVAudioSessionRouteChangeNotification, null, q) { n ->
+            val reason = (n?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? NSNumber)?.longValue ?: 0L
+            // headphones unplugged or Bluetooth gone: AVPlayer stops; the controls must say so too
+            if (PlaybackPolicy.pauseOnRouteChange(reason) && st.value.playing) pause()
+        }
+    }
+
+    /** the app went to the background (QA1668: a player still shown in a layer is paused by iOS) */
+    private fun left() {
+        when (PlaybackPolicy.onLeave(st.value.playing, backgroundPlay, pipOnLeave, picture.pipPossible())) {
+            PlaybackPolicy.Leave.AUDIO_ONLY -> {
+                picture.detach()
+                detached = true
+                if (av.rate == 0f) av.playImmediatelyAtRate(opts.speed)
+            }
+            PlaybackPolicy.Leave.PAUSE -> pause()
+            PlaybackPolicy.Leave.PIP, PlaybackPolicy.Leave.NOTHING -> {}
+        }
+    }
+
+    private fun back() {
+        if (detached) { picture.attach(av); detached = false }
+    }
+
+    private fun interrupted(info: Map<Any?, *>?) {
+        val type = (info?.get(AVAudioSessionInterruptionTypeKey) as? NSNumber)?.unsignedLongValue ?: return
+        if (type == 1uL) {
+            // began: AVPlayer has stopped
+            playingBeforeInterruption = st.value.playing
+            if (playingBeforeInterruption) st.update { it.copy(playing = false) }
+        } else {
+            val o = (info[AVAudioSessionInterruptionOptionKey] as? NSNumber)?.unsignedLongValue ?: 0uL
+            val fg = UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
+            if (PlaybackPolicy.resumeAfterInterruption(playingBeforeInterruption, (o and 1uL) != 0uL, fg, backgroundPlay)) play()
+            playingBeforeInterruption = false
         }
     }
 
@@ -317,6 +392,7 @@ class IosPlayer : VideoPlayer {
 
     override fun play() {
         if (st.value.ended) av.seekToTime(CMTimeMake(0, 1000))
+        AVAudioSession.sharedInstance().setActive(true, error = null)
         av.playImmediatelyAtRate(opts.speed)
         st.update { it.copy(playing = true, ended = false) }
     }
@@ -448,8 +524,15 @@ private class PlayerView(player: AVPlayer) : UIView(frame = CGRectMake(0.0, 0.0,
         userInteractionEnabled = false
         picture.videoGravity = AVLayerVideoGravityResizeAspect
         layer.addSublayer(picture)
-        pip?.canStartPictureInPictureAutomaticallyFromInline = true
+        // Liminal (S-01): off until the user turns on "Picture in picture when leaving the app" ([autoPip])
+        pip?.canStartPictureInPictureAutomaticallyFromInline = false
     }
+
+    fun autoPip(on: Boolean) { pip?.canStartPictureInPictureAutomaticallyFromInline = on }
+    fun pipPossible(): Boolean = pip?.pictureInPicturePossible == true
+    /** the sound goes on in the background only with the picture taken off the player */
+    fun detach() { picture.player = null }
+    fun attach(p: AVPlayer) { picture.player = p }
 
     fun fill(on: Boolean) { picture.videoGravity = if (on) AVLayerVideoGravityResizeAspectFill else AVLayerVideoGravityResizeAspect }
 

@@ -32,6 +32,11 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.stringWithContentsOfFile
 import platform.UIKit.UIApplication
 import platform.UIKit.UIWindow
+import app.liminal.core.SabrNavPolicy
+import app.tubehaus.engine.Diag
+import platform.WebKit.WKNavigationAction
+import platform.WebKit.WKNavigationActionPolicy
+import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKScriptMessage
 import platform.WebKit.WKScriptMessageHandlerProtocol
 import platform.WebKit.WKUserContentController
@@ -56,6 +61,25 @@ class WebSabr : SabrHost {
 
     init {
         scope.launch { for (m in inbox) runCatching { onMessage(m) } }
+    }
+
+    /**
+     * Liminal (S-04): the page never navigates. Only its own empty page loads in the main frame; frames
+     * only from YouTube or Google; no new windows. WKWebView holds its delegate weakly, so it's kept here.
+     */
+    private val navGuard = NavGuard()
+
+    private class NavGuard : NSObject(), WKNavigationDelegateProtocol {
+        override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
+            val frame = decidePolicyForNavigationAction.targetFrame
+            val url = decidePolicyForNavigationAction.request.URL?.absoluteString
+            if (frame != null && SabrNavPolicy.allow(url, frame.mainFrame)) {
+                decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
+            } else {
+                Diag.note("sabr", "navigation refused" + if (frame == null) " (new window)" else if (frame.mainFrame) " (main frame)" else " (frame)")
+                decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
+            }
+        }
     }
 
     private class Handler(val on: (String) -> Unit) : NSObject(), WKScriptMessageHandlerProtocol {
@@ -97,16 +121,18 @@ class WebSabr : SabrHost {
         val solver = (resource("yt.solver.lib.min", "js") ?: return null) + "\n;var meriyah=lib.meriyah,astring=lib.astring;\n" + (resource("yt.solver.core.min", "js") ?: return null)
         val w = withContext(Dispatchers.Main) {
             val cfg = WKWebViewConfiguration()
+            cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
             cfg.userContentController.addScriptMessageHandler(Handler { m -> inbox.trySend(m) }, "thHost")
             val v = WKWebView(frame = CGRectMake(0.0, 0.0, 1.0, 1.0), configuration = cfg)
+            v.navigationDelegate = navGuard
             v.alpha = 0.01
             v.userInteractionEnabled = false
             (UIApplication.sharedApplication.keyWindow ?: UIApplication.sharedApplication.windows.firstOrNull() as? UIWindow)?.addSubview(v)
-            v.loadHTMLString("<!doctype html><html><head><meta charset=utf-8></head><body></body></html>", NSURL(string = "https://www.youtube.com/tubehaus-sabr"))
+            v.loadHTMLString("<!doctype html><html><head><meta charset=utf-8></head><body></body></html>", NSURL(string = SabrNavPolicy.PAGE))
             v
         }
         for (i in 0 until 100) {
-            if (eval(w, "location.href + ' ' + document.readyState") == "https://www.youtube.com/tubehaus-sabr complete") break
+            if (eval(w, "location.href + ' ' + document.readyState") == "${SabrNavPolicy.PAGE} complete") break
             delay(100)
         }
         val quoted = JsonPrimitive(solver).toString()

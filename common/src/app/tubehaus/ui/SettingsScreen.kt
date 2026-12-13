@@ -365,6 +365,7 @@ private fun SettingsRows(
     val heights = listOf(0, 2160, 1440, 1080, 720, 480, 360, 240, 144)
     fun hLabel(h: Int) = if (h == 0) tr("Best available") else "${h}p"
     val android = app.platform.name == "android"
+    val ios = app.platform.name == "ios"
     val touch = app.platform.touch
     // a phone: no side menu (its pages can't be added to one)
     val compact = LocalCompact.current
@@ -573,10 +574,10 @@ private fun SettingsRows(
                 Toggle(tr("Theater mode"), tr("The video across the window, everything else under it (T)"), s.theater) { b -> set { it.copy(theater = b) } }
                 Toggle(tr("Only the video"), tr("No up next beside it; the comments open with a button"), s.watchFocus) { b -> set { it.copy(watchFocus = b) } }
         }
-        if (android) r.row("player", tr("Background play")) {
+        if (android || ios) r.row("player", tr("Background play")) {
             Toggle(tr("Background play"), tr("Keep playing with the screen off or in another app"), s.backgroundPlay) { b -> set { it.copy(backgroundPlay = b) } }
         }
-        if (android && !app.platform.tv) r.row("player", tr("Picture in picture when leaving the app") + " pip floating window small") {
+        if ((android || ios) && !app.platform.tv) r.row("player", tr("Picture in picture when leaving the app") + " pip floating window small") {
             Toggle(tr("Picture in picture when leaving the app"), tr("Off: leaving the app doesn't make the video a small window"), s.pipOnLeave) { b -> set { it.copy(pipOnLeave = b) } }
         }
         if (android && !app.platform.tv) r.row("player", tr("Keep playing after swiping the app away") + " background recent close") {
