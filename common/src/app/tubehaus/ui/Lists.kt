@@ -102,6 +102,8 @@ class Pager<T>(private val first: suspend () -> Page<T>, private val more: suspe
         try {
             val p = first()
             items.clear(); items.addAll(p.items); next = p.next
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             error = e.message ?: tr("Something went wrong")
         } finally { loading = false; started = true }
@@ -113,15 +115,20 @@ class Pager<T>(private val first: suspend () -> Page<T>, private val more: suspe
         loading = true
         try {
             val p = more(t)
+            // Liminal 3.4: a fresh first page took the list's place meanwhile: this page belongs to the old one
+            if (next != t) return
             val have = items.map(::idOf).toHashSet()
             items.addAll(p.items.filter { idOf(it) !in have })
             // a page with nothing on it but the way on (YouTube's comments do this now and then) doesn't end the
             // list; three in a row do, so a list that only ever answers with empty pages can't go round forever
             empty = if (p.items.isEmpty()) empty + 1 else 0
             next = p.next.takeIf { it != t && empty < 3 }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // the page was left mid-load: not a failure, the list asks again on return (it is kept in ListCache)
+            throw e
         } catch (e: Exception) {
             // the list ends here, but the page can be asked for again ([retry])
-            failed = t; next = null
+            if (next == t) { failed = t; next = null }
         } finally { loading = false }
     }
 
@@ -140,7 +147,7 @@ class Pager<T>(private val first: suspend () -> Page<T>, private val more: suspe
             val p = first()
             if (p.items.isNotEmpty()) { items.clear(); items.addAll(p.items); next = p.next; error = null; failed = null; empty = 0 }
             true
-        } catch (e: Exception) { false } finally { refreshing = false }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false } finally { refreshing = false }
     }
 
     /** the next page's token when asking for it failed: a list can offer to try again */

@@ -151,6 +151,8 @@ fun HomeScreen(app: AppState) {
                 app.toast(tr("That's everything close to what you watch. Discover has more"))
             HomeCache.at = Sys.nowMs()
             if (!more && !app.discover && !app.newToYou) app.saveHomeSnap(HomeCache.items.toList())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (more) HomeCache.endAt = Sys.nowMs()
             HomeCache.error = e.message ?: tr("Something went wrong")

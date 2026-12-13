@@ -39,9 +39,6 @@ import kotlinx.coroutines.withContext
 import okio.FileSystem
 import app.tubehaus.engine.Sys
 
-/** the "You" picture's file: a small square JPEG, kept on the device only */
-private fun youFile(app: AppState) = app.platform.dataDir / "you.jpg"
-
 /**
  * Liminal 3.4: the top of the "You" page. Your picture (or your initial on a soft tint) with a small camera
  * badge, your name, and the way to what Liminal learned. A tap on the picture or the name offers to change
@@ -56,7 +53,7 @@ internal fun YouHeader(app: AppState) {
     val pic by produceState<ImageBitmap?>(null, set.youPhoto) {
         value = if (set.youPhoto == 0L) null else withContext(Dispatchers.Default) {
             runCatching {
-                val bytes = FileSystem.SYSTEM.read(youFile(app)) { readByteArray() }
+                val bytes = FileSystem.SYSTEM.read(app.store.youFile) { readByteArray() }
                 org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
             }.getOrNull()
         }
@@ -65,7 +62,7 @@ internal fun YouHeader(app: AppState) {
     var naming by remember { mutableStateOf(false) }
     fun pickPhoto() = app.platform.openImage(256) { bytes ->
         if (bytes == null || bytes.isEmpty()) return@openImage
-        runCatching { FileSystem.SYSTEM.write(youFile(app)) { write(bytes) } }
+        runCatching { FileSystem.SYSTEM.write(app.store.youFile) { write(bytes) } }
             .onSuccess { app.store.settings.update { it.copy(youPhoto = Sys.nowMs()) } }
             .onFailure { app.toast(tr("Couldn't save the photo")) }
     }
@@ -85,7 +82,7 @@ internal fun YouHeader(app: AppState) {
                 DropdownMenuItem(text = { Text(tr(if (set.youPhoto != 0L) "Change photo" else "Add a photo")) }, onClick = { menu = false; pickPhoto() })
                 if (set.youPhoto != 0L) DropdownMenuItem(text = { Text(tr("Remove photo")) }, onClick = {
                     menu = false
-                    runCatching { FileSystem.SYSTEM.delete(youFile(app)) }
+                    runCatching { FileSystem.SYSTEM.delete(app.store.youFile) }
                     app.store.settings.update { it.copy(youPhoto = 0L) }
                 })
                 DropdownMenuItem(text = { Text(tr("Change name")) }, onClick = { menu = false; naming = true })

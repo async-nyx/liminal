@@ -511,7 +511,12 @@ class Store(dir: Path) {
         for (f in listOf(lib, taste, profiles, ownTaste, queue, stats, music, avatars, settings)) f.reset()
         settings.update { it.copy(lang = keep.first, region = keep.second, dark = keep.third) }
         settings.flushNow()
+        // Liminal 3.4: the "You" picture is this person's too
+        runCatching { FileSystem.SYSTEM.delete(youFile, mustExist = false) }
     }
+
+    /** Liminal 3.4: the "You" picture, a small square JPEG kept on the device only */
+    val youFile: Path = dir / "you.jpg"
 
     // ---------------------------------------------------------- lists
     fun inList(list: String, id: String): Boolean = when (list) {
