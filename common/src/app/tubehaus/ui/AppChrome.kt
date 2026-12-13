@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 fun HouseMark(modifier: Modifier = Modifier) {
     // Liminal: the Liminal mark (a rounded play triangle in blue, as the app icon) in place of TubeHaus's house;
     // the name of this function stays so its callers don't change
+    // Liminal 3.4: one solid colour, the accent (no gradient)
+    val tint = if (LocalLook.current == LIMINAL) accent else Color(0xFF1D5BFF)
     Canvas(modifier) {
         // the mark spans x 120..420, y 96..416 of a 512 grid
         val s = minOf(size.width / 300f, size.height / 320f)
@@ -64,7 +66,7 @@ fun HouseMark(modifier: Modifier = Modifier) {
             val tri = Path().apply { moveTo(170f, 146f); lineTo(170f, 366f); lineTo(370f, 256f); close() }
             drawPath(
                 tri,
-                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1D5BFF), Color(0xFF16C6FF)), Offset(140f, 380f), Offset(400f, 130f)),
+                tint,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 84f, join = androidx.compose.ui.graphics.StrokeJoin.Round),
             )
         }
@@ -158,7 +160,8 @@ fun Logo(modifier: Modifier = Modifier) {
         }
         else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
         Spacer(Modifier.width(6.dp))
-        Text("Liminal", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
+        if (LocalLook.current == LIMINAL) Text("Liminal", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, letterSpacing = (-0.3).sp)
+        else Text("Liminal", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
     }
 }
 
@@ -186,7 +189,8 @@ internal fun TopBar(app: AppState, onMenu: (() -> Unit)? = null, page: Screen = 
                 }
             } else {
                 Spacer(Modifier.weight(1f))
-                if (app.bellShown()) NotifBell(app)
+                // Liminal 3.4: a phone's bar is search and settings only
+                if (app.bellShown() && !(LocalCompact.current && app.platform.touch && !app.platform.tv)) NotifBell(app)
                 IconButton(onClick = { app.go(Screen.Search()) }) { Icon(Sym.Search.outline, tr("Search")) }
             }
             // incognito on (#416): said in the bar on every page, a tap switches it off

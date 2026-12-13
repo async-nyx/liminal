@@ -28,6 +28,8 @@ sealed interface Screen {
     data object Shorts : Screen
     data object Subs : Screen
     data object Library : Screen
+    /** Liminal 3.4: the Playlist tab (ui/Lineup.kt) */
+    data object Lineup : Screen
     data object Settings : Screen
     data object Learned : Screen
     /** Settings → Home page → Your interests: the topic picker of the first start, again */
@@ -73,7 +75,7 @@ sealed interface Screen {
 }
 
 /** the screens a tab opens: going to one starts over from it (Music and Live are tabs at the top on phones) */
-val TABS = listOf(Screen.Home, Screen.Shorts, Screen.Subs, Screen.Library, Screen.Music) + TOP_TOPICS.map { Screen.Topic(it) }
+val TABS = listOf(Screen.Home, Screen.Shorts, Screen.Subs, Screen.Library, Screen.Music, Screen.Lineup) + TOP_TOPICS.map { Screen.Topic(it) }
 
 /** [parent]: the app's first window, when this is another one (a video opened with a middle click) */
 class AppState(val platform: Platform, val store: Store, private val parent: AppState? = null) {

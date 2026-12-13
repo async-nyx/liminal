@@ -45,6 +45,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -166,16 +167,22 @@ fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.c
     val tvChip = LocalPlatform.current.tv
     val shape = if (tvChip) Round(50) else Round(8.dp)
     // the colours turn over smoothly when it is chosen
-    val bg by animateColorAsState(if (selected) c.onSurface else c.surfaceVariant, tween(Motion.SHORT))
-    val fg by animateColorAsState(if (selected) c.surface else c.onSurface, tween(Motion.SHORT))
+    // Liminal 3.4: the chosen chip in the accent's pale tone with its deep tone for the text; no colour fade
+    val liminal = LocalLook.current == LIMINAL
+    val bg = if (liminal) (if (selected) c.secondaryContainer else c.surfaceVariant)
+        else animateColorAsState(if (selected) c.onSurface else c.surfaceVariant, tween(Motion.SHORT)).value
+    val fg = if (liminal) (if (selected) c.onSecondaryContainer else c.onSurface)
+        else animateColorAsState(if (selected) c.surface else c.onSurface, tween(Motion.SHORT)).value
     Row(
         Modifier.height(if (tvChip) 36.dp else 32.dp).tvClickable(shape, sink = 0.94f, onClick = onClick).semantics { this.selected = selected }.clip(shape).background(bg)
             .padding(horizontal = if (icon != null && label.isEmpty()) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
-        if (icon != null && label.isNotEmpty()) Spacer(Modifier.width(6.dp))
-        if (label.isNotEmpty()) Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        // a label with an icon: the icon only where there is no label (Liminal keeps chips to words)
+        val showIcon = icon != null && (!liminal || label.isEmpty())
+        if (showIcon) Icon(icon!!, null, Modifier.size(18.dp), tint = fg)
+        if (showIcon && label.isNotEmpty()) Spacer(Modifier.width(6.dp))
+        if (label.isNotEmpty()) Text(label, color = fg, fontSize = 14.sp, fontWeight = if (liminal && selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -207,6 +214,14 @@ fun BackHook(app: AppState, enabled: Boolean, onBack: () -> Unit) {
 fun Segment(first: Boolean, last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val big = 24.dp
     val small = 6.dp
+    if (LocalLook.current == LIMINAL) {
+        // Liminal 3.4: no grey boxes; rows sit on the page, a hairline between them
+        Column(Modifier.fillMaxWidth()) {
+            if (!first) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            content()
+        }
+        return
+    }
     val shape = Round(if (first) big else small, if (first) big else small, if (last) big else small, if (last) big else small)
     Box(modifier.fillMaxWidth().padding(top = if (first) 0.dp else 2.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)) { content() }
 }
@@ -214,7 +229,9 @@ fun Segment(first: Boolean, last: Boolean, modifier: Modifier = Modifier, conten
 /** a section's name over its group: small, bold, in the accent colour */
 @Composable
 fun SectionLabel(t: String, modifier: Modifier = Modifier) {
-    Text(t, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = accent,
+    if (LocalLook.current == LIMINAL) Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp))
+    else Text(t, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = accent,
         modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp))
 }
 

@@ -79,8 +79,9 @@ fun Problem(msg: String, retry: (() -> Unit)? = null) {
 
 @Composable
 fun Empty(msg: String) {
-    Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-        Text(msg, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 64.dp), contentAlignment = Alignment.Center) {
+        Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

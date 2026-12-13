@@ -14179,6 +14179,12 @@ private val UK by lazy { mapOf(
 
 // Tiếng Việt (Vietnamese)
 private val VI by lazy { mapOf(
+    // Liminal 3.4
+    "Add to my playlist" to "Thêm vào danh sách phát",
+    "Remove from my playlist" to "Xóa khỏi danh sách phát",
+    "Added to your playlist" to "Đã thêm vào danh sách phát",
+    "Your playlist is empty. Add videos from a video's ⋮ menu." to "Danh sách phát trống. Thêm video từ menu ⋮ của video.",
+    "No songs yet. Search for one above." to "Chưa có bài hát nào. Hãy tìm ở ô phía trên.",
     "Select" to "Chọn",
     "{n} selected" to "Đã chọn {n}",
     "Add to group" to "Thêm vào nhóm",

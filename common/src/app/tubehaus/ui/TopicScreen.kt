@@ -135,7 +135,8 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
             }
         }
         // the desktop keeps the row to the pages, as YouTube's site: region and profiles are in Settings, and All again is a fresh feed
-        if (onHome && (app.platform.touch || app.platform.tv)) {
+        // Liminal 3.4: a phone keeps the row to the feeds; region and taste stay as they were set
+        if (onHome && (app.platform.tv || app.platform.touch && LocalLook.current != LIMINAL)) {
             // a thin line between the pages and the feed's own settings
             Box(Modifier.width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.outline))
             RegionPicker(app) { HomeCtl.changed() }

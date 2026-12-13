@@ -204,15 +204,31 @@ fun MusicScreen(app: AppState, searchPage: Boolean = false) {
                     trailing = { IconButton(onClick = { submit(q) }) { Icon(Sym.Search.outline, tr("Search")) } },
                 )
             }
-            if (term.isNotEmpty() || searchPage) box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            // Liminal 3.4: a phone's Music is a search box over your songs, nothing else
+            val simple = !app.platform.tv
+            if (term.isNotEmpty() || searchPage || simple) box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             when {
                 term.isEmpty() && searchPage -> RecentMusicSearches(md.searches) { submit(it) }
+                term.isEmpty() && simple -> SongsHome(app, md.liked.map { it.song() }, md.recent.map { it.song() })
                 term.isEmpty() -> MusicHome(app, md.recent.map { it.song() }, md.opened.map { it.card() }, md.searches,
                     md.liked.map { it.song() }, { submit(it) }, box)
                 busy && res == null -> Busy(Modifier.fillMaxWidth().padding(32.dp))
                 failed && res == null -> Problem(tr("Couldn't search. Check the connection and try again.")) { attempt++ }
                 else -> res?.let { r -> MusicResultsList(app, r) }
             }
+        }
+    }
+}
+
+/** Liminal 3.4: the songs you liked, then the ones you played lately; a tap plays the list from there */
+@Composable
+private fun SongsHome(app: AppState, liked: List<Song>, recent: List<Song>) {
+    val songs = remember(liked, recent) { (liked + recent).distinctBy { it.id } }
+    if (songs.isEmpty()) { Empty(tr("No songs yet. Search for one above.")); return }
+    val playing = app.playback.let { pb -> if (pb.music) pb.songs.getOrNull(pb.songAt)?.id else null }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
+            SongRow(app, s, playing = s.id == playing) { app.playback.playSongs(songs, at = i) }
         }
     }
 }

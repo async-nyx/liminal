@@ -43,7 +43,7 @@ val accent: Color
 /** the soft teal behind the open tab and the chosen section (--acc-soft) */
 val accentSoft: Color
     @Composable @ReadOnlyComposable get() = when {
-        LocalLook.current == LIMINAL -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) LiminalBlueDark.copy(alpha = 0.16f) else LiminalBlue.copy(alpha = 0.10f)
+        LocalLook.current == LIMINAL -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF2C2D47) else Color(0xFFE6E7FA)
         LocalLook.current == 3 -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.07f)
         LocalLook.current == 4 -> YouTubeRed.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.2f else 0.12f)
         MaterialTheme.colorScheme.background.luminance() < 0.5f -> Teal.copy(alpha = 0.18f)
@@ -71,34 +71,38 @@ private val auroraLight by lazy { light.copy(
 ) }
 
 // ---------------------------------------------------------------- Liminal 3.4 design system
-/** the one look of Liminal on phones (Phase 3.4): neutral greys, one blue from the logo, flat surfaces */
+/**
+ * The one look of Liminal on phones (Phase 3.4): pastel. A warm paper white or a soft ink, a periwinkle
+ * accent, flat surfaces. The accent's deep tone carries text and icons (contrast); its pale tone fills
+ * what is chosen.
+ */
 const val LIMINAL = 5
-/** the logo's blue: "you are here", switches that are on, links */
-val LiminalBlue = Color(0xFF1D5BFF)
-/** the same blue lifted for dark pages, so it reads on near-black */
-val LiminalBlueDark = Color(0xFF5B8CFF)
+/** periwinkle, deep enough for text and icons on the paper white (about 5:1) */
+val LiminalBlue = Color(0xFF5A60C8)
+/** periwinkle for the ink page: pale, so it reads on dark */
+val LiminalBlueDark = Color(0xFFB3B7F6)
 
 private val liminalLight by lazy { lightColorScheme(
-    primary = Color(0xFF111113), onPrimary = Color.White,
+    primary = Color(0xFF26242F), onPrimary = Color(0xFFFBFAF7),
     secondary = LiminalBlue, onSecondary = Color.White,
-    secondaryContainer = LiminalBlue.copy(alpha = 0.10f), onSecondaryContainer = Color(0xFF111113),
-    background = Color.White, onBackground = Color(0xFF111113),
-    surface = Color.White, onSurface = Color(0xFF111113),
-    surfaceVariant = Color(0xFFF1F1F3), onSurfaceVariant = Color(0xFF6B6B72),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F7F8),
-    surfaceContainer = Color(0xFFF1F1F3), surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFE4E4E8),
-    outline = Color(0xFFDCDCE0), outlineVariant = Color(0xFFE6E6EA), error = Color(0xFFD70015),
+    secondaryContainer = Color(0xFFE6E7FA), onSecondaryContainer = Color(0xFF2E3280),
+    background = Color(0xFFFBFAF7), onBackground = Color(0xFF26242F),
+    surface = Color(0xFFFBFAF7), onSurface = Color(0xFF26242F),
+    surfaceVariant = Color(0xFFF0EEEA), onSurfaceVariant = Color(0xFF79757F),
+    surfaceContainerLowest = Color(0xFFFBFAF7), surfaceContainerLow = Color(0xFFF6F4F0),
+    surfaceContainer = Color(0xFFF2F0EC), surfaceContainerHigh = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFE8E5E0),
+    outline = Color(0xFFE2DED7), outlineVariant = Color(0xFFEAE7E1), error = Color(0xFFC4465A),
 ) }
 private val liminalDark by lazy { darkColorScheme(
-    primary = Color(0xFFF2F2F4), onPrimary = Color(0xFF111113),
-    secondary = LiminalBlueDark, onSecondary = Color(0xFF0B0B0D),
-    secondaryContainer = LiminalBlueDark.copy(alpha = 0.16f), onSecondaryContainer = Color(0xFFF2F2F4),
-    background = Color(0xFF0B0B0D), onBackground = Color(0xFFF2F2F4),
-    surface = Color(0xFF0B0B0D), onSurface = Color(0xFFF2F2F4),
-    surfaceVariant = Color(0xFF1C1C1F), onSurfaceVariant = Color(0xFF9A9AA2),
-    surfaceContainerLowest = Color(0xFF0B0B0D), surfaceContainerLow = Color(0xFF121214),
-    surfaceContainer = Color(0xFF18181B), surfaceContainerHigh = Color(0xFF222225), surfaceContainerHighest = Color(0xFF2C2C30),
-    outline = Color(0xFF2E2E33), outlineVariant = Color(0xFF242428), error = Color(0xFFFF453A),
+    primary = Color(0xFFEDEBF3), onPrimary = Color(0xFF17161C),
+    secondary = LiminalBlueDark, onSecondary = Color(0xFF17161C),
+    secondaryContainer = Color(0xFF2C2D47), onSecondaryContainer = Color(0xFFDCDDFF),
+    background = Color(0xFF17161C), onBackground = Color(0xFFEDEBF3),
+    surface = Color(0xFF17161C), onSurface = Color(0xFFEDEBF3),
+    surfaceVariant = Color(0xFF25242C), onSurfaceVariant = Color(0xFFA4A1AE),
+    surfaceContainerLowest = Color(0xFF17161C), surfaceContainerLow = Color(0xFF1B1A21),
+    surfaceContainer = Color(0xFF1F1E25), surfaceContainerHigh = Color(0xFF27262E), surfaceContainerHighest = Color(0xFF312F39),
+    outline = Color(0xFF302F38), outlineVariant = Color(0xFF29282F), error = Color(0xFFF2A0AC),
 ) }
 
 /** Liminal type: bold only for page titles, semibold for names, no tight tracking */
@@ -107,9 +111,9 @@ private fun liminalType(f: FontFamily?): Typography {
     fun TextStyle.f() = if (f != null) copy(fontFamily = f) else this
     return Typography(
         displayLarge = d.displayLarge.f(), displayMedium = d.displayMedium.f(), displaySmall = d.displaySmall.f(),
-        headlineLarge = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp).f(),
-        headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp).f(),
-        headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp).f(),
+        headlineLarge = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp, letterSpacing = (-0.3).sp).f(),
+        headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp, letterSpacing = (-0.2).sp).f(),
+        headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp, letterSpacing = (-0.2).sp).f(),
         titleLarge = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp).f(),
         titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp).f(),
         titleSmall = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp).f(),

@@ -109,7 +109,11 @@ private fun videoMenuEntries(v: Video, app: AppState, extra: List<Pair<String, (
         try { app.watch(v) } finally { NewWindow.next = false }
     })
     add(MenuEntry(watchedMenuLabel(watched), if (watched) Sym.Replay.outline else Sym.Check.outline) { app.setWatched(v, !watched) })
-    add(MenuEntry(tr(if (inWl) "Remove from Watch later" else "Save to Watch later"), Sym.WatchLater.outline) { app.store.setInList("wl", v, !inWl) })
+    // Liminal 3.4: on a phone this list is the Playlist tab
+    if (!app.platform.tv) add(MenuEntry(tr(if (inWl) "Remove from my playlist" else "Add to my playlist"), Sym.PlaylistPlay.outline) {
+        app.store.setInList("wl", v, !inWl); if (!inWl) app.toast(tr("Added to your playlist"))
+    })
+    else add(MenuEntry(tr(if (inWl) "Remove from Watch later" else "Save to Watch later"), Sym.WatchLater.outline) { app.store.setInList("wl", v, !inWl) })
     add(MenuEntry(tr("Save to playlist"), Sym.LibraryAdd.outline, pickList))
     // saved on this device to watch without internet
     when {

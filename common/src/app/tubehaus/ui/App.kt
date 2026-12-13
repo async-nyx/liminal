@@ -281,6 +281,13 @@ internal fun railExtra(key: String): Tab? = when (key) {
  */
 @Composable
 internal fun tabs(app: AppState, phone: Boolean): List<Tab> {
+    // Liminal 3.4: a phone's bar is Home, Playlist, Music, Library (no Shorts, no Subscriptions)
+    if (phone && !app.platform.tv) return listOf(
+        Tab(Screen.Home, tr("Home"), Sym.Home.fill, Sym.Home.outline),
+        Tab(Screen.Lineup, tr("Playlist"), Sym.PlaylistPlay.fill, Sym.PlaylistPlay.outline),
+        Tab(Screen.Music, tr("Music"), Sym.Music.fill, Sym.Music.outline),
+        Tab(Screen.Library, tr("Library"), Sym.VideoLibrary.fill, Sym.VideoLibrary.outline),
+    )
     return listOfNotNull(
         if (app.store.settings.value.homeOff && !phone) null else Tab(Screen.Home, tr("Home"), Sym.Home.fill, Sym.Home.outline),
         if (app.noShorts) null else Tab(Screen.Shorts, tr("Shorts"), Sym.Bolt.fill, Sym.Bolt.outline),
@@ -543,6 +550,7 @@ internal fun Shell(app: AppState) {
                         Screen.Shorts -> ShortsScreen(app)
                         Screen.Subs -> SubsScreen(app)
                         Screen.Library -> LibraryScreen(app)
+                        Screen.Lineup -> LineupScreen(app)
                         Screen.Settings -> SettingsScreen(app)
                         Screen.Learned -> LearnedScreen(app)
                         Screen.Interests -> TopicPicker(app, editing = true) { app.rec.clearCache(); app.back() }
@@ -630,7 +638,8 @@ private fun Screen.lit(root: Screen?): Boolean = when {
  */
 @Composable
 private fun subTabs(app: AppState, root: Screen?): List<Tab>? = when (root) {
-    Screen.Music -> listOf(
+    // Liminal 3.4: Music is one page of songs; the bar doesn't open up
+    Screen.Music -> if (!app.platform.tv) null else listOf(
         Tab(Screen.Music, tr("Music home"), Sym.Home.fill, Sym.Home.outline),
         Tab(Screen.MusicSearch, tr("Search"), Sym.Search.fill, Sym.Search.outline),
         Tab(Screen.MusicLibrary, tr("Library"), Sym.QueueMusic.fill, Sym.QueueMusic.outline),
@@ -667,7 +676,7 @@ private fun PhoneBar(app: AppState, root: Screen?) {
         CompositionLocalProvider(LocalM3Bar provides m3) {
         Box(
             if (m3) Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 4.dp)
-            else Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp),
+            else Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
         ) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again
             androidx.compose.animation.AnimatedContent(
@@ -720,9 +729,8 @@ private fun androidx.compose.foundation.layout.RowScope.FlatTab(t: Tab, sel: Boo
             }),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(if (sel) t.on else t.off, null, Modifier.size(24.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
-        Text(t.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sel) c.onSurface else c.onSurfaceVariant,
-            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp))
+        // icons only; the name is still read out by VoiceOver
+        Icon(if (sel) t.on else t.off, t.label, Modifier.size(26.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
     }
 }
 

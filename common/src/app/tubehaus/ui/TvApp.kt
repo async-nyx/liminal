@@ -195,6 +195,7 @@ fun TvApp(app: AppState) {
                         Screen.Home -> TvHome(app)
                         Screen.Subs -> TvSubs(app)
                         Screen.Library -> TvLibrary(app)
+                        Screen.Lineup -> LineupScreen(app)
                         is Screen.Search -> SearchScreen(app, cur.query)
                         Screen.Shorts -> ShortsScreen(app)
                         Screen.Settings -> TvPage(tr("Settings")) { SettingsScreen(app) }

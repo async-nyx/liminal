@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -366,11 +367,50 @@ private fun Piece(tv: Boolean, first: Boolean, last: Boolean, content: @Composab
     Segment(first, last, Modifier.padding(horizontal = if (LocalCompact.current) 12.dp else 16.dp)) { content() }
 }
 
+/**
+ * Liminal 3.4: English and Vietnamese side by side (the two most people here use); "More" lists the rest.
+ * Another language, once chosen, takes the place of "More" so it shows as chosen.
+ */
+@Composable
+private fun LanguageRow(lang: String, pick: (String) -> Unit) {
+    val mainCodes = listOf("en", "vi")
+    val cur = if (lang.isEmpty()) "en" else lang
+    var more by remember { mutableStateOf(false) }
+    val other = LANGS.firstOrNull { it.first == cur && it.first !in mainCodes }
+    val opts = listOf("en" to "English", "vi" to "Tiếng Việt", "more" to (other?.second ?: tr("More")))
+    val c = MaterialTheme.colorScheme
+    Box {
+        Seg(tr("Language"), if (other != null) "more" else cur, opts) { k -> if (k == "more") more = true else pick(k) }
+        // anchored under the right end of the row, where "More" is
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp)) {
+            androidx.compose.material3.DropdownMenu(
+                more, { more = false },
+                modifier = Modifier.width(220.dp).heightIn(max = 360.dp),
+                offset = androidx.compose.ui.unit.DpOffset(0.dp, 4.dp),
+                shape = Round(12.dp), containerColor = c.surfaceContainerHigh,
+                tonalElevation = 0.dp, shadowElevation = 6.dp,
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, c.outline),
+            ) {
+                for ((k, label) in LANGS) if (k !in mainCodes) {
+                    val on = k == cur
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else null,
+                            color = if (on) c.onSecondaryContainer else c.onSurface) },
+                        trailingIcon = if (on) ({ androidx.compose.material3.Icon(Sym.Check.outline, null, Modifier.size(18.dp), tint = accent) }) else null,
+                        modifier = Modifier.height(44.dp).then(if (on) Modifier.background(c.secondaryContainer) else Modifier),
+                        onClick = { more = false; pick(k) },
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Liminal 3.4: a group's name, small and grey above its rows, as iOS lists */
 @Composable
 private fun ListHead(title: String) {
-    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 6.dp))
+    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 4.dp))
 }
 
 /** Liminal 3.4: a flat row; a hairline above it, except the first of a group */
@@ -507,7 +547,10 @@ private fun SettingsRows(
             Toggle(tr("Opening animation"), tr("The Liminal logo for about two seconds when the app opens"), !s.noIntro) { b -> set { it.copy(noIntro = !b) } }
         }
         // ------------------------------------------------------------------ language
-        r.row("language", tr("Language") + " language") { Choice(tr("Language"), LANGS.firstOrNull { it.first == s.lang }?.second ?: "English", LANGS) { c -> set { it.copy(lang = c) } } }
+        r.row("language", tr("Language") + " language") {
+            if (app.platform.tv) Choice(tr("Language"), LANGS.firstOrNull { it.first == s.lang }?.second ?: "English", LANGS) { c -> set { it.copy(lang = c) } }
+            else LanguageRow(s.lang) { c -> set { it.copy(lang = c) } }
+        }
         r.row("language", tr("Region") + " region country") {
             SItem(tr("Region"), s.region.ifEmpty { app.platform.deviceRegion() + " (" + tr("from this device") + ")" }) { dialog = "region" }
         }
