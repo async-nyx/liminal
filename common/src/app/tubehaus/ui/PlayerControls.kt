@@ -407,6 +407,30 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
         LaunchedEffect(pbz.aspect) { player.setAspect(pbz.aspect) }
         var zoomNote by remember { mutableStateOf(0) }
         val pinchHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        // the run of double-tap jumps: until when a single tap on that side still jumps, and where it got to
+        val run = remember { longArrayOf(0L, -1L) }
+        fun sideOf(x: Float) = when {
+            x < w * 0.4f -> -1
+            x > w * 0.6f -> 1
+            else -> 0
+        }
+        fun jumpTo(side: Int, at: Offset, t: Long, more: Boolean) {
+            val s0 = player.state.value
+            val base = if (more && run[1] >= 0) run[1] else s0.positionMs
+            val to = (base + side * 10_000L).coerceIn(0, maxOf(0, s0.durationMs - 500))
+            player.seekTo(to)
+            run[1] = to
+            run[0] = t + 700
+            jump = side to ((if (more && jump?.first == side) jump!!.second else 0) + 10)
+            jumpAt = at; jumpTick++
+            shown = false
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+        }
+        // Liminal 3.5: a tap shows or hides the controls at once, without waiting to see if a second one follows.
+        // What [shown] was before it, while a second tap still counts as a double tap; null otherwise
+        var shownBefore by remember { mutableStateOf<Boolean?>(null) }
+        val doubleTapMs = androidx.compose.ui.platform.LocalViewConfiguration.current.doubleTapTimeoutMillis
+        LaunchedEffect(shownBefore) { if (shownBefore != null) { delay(doubleTapMs); shownBefore = null } }
         // taps and clicks anywhere on the video
         Box(
             Modifier.fillMaxSize()
@@ -497,25 +521,6 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                     }
                     // as YouTube's app: a double tap on a side jumps 10 seconds, and each further tap
                     // on that side soon after jumps 10 more; held down, the video plays at 2x until let go
-                    var runUntil = 0L
-                    var runTo = -1L
-                    fun sideOf(x: Float) = when {
-                        x < w * 0.4f -> -1
-                        x > w * 0.6f -> 1
-                        else -> 0
-                    }
-                    fun jumpTo(side: Int, at: Offset, t: Long, more: Boolean) {
-                        val s0 = player.state.value
-                        val base = if (more && runTo >= 0) runTo else s0.positionMs
-                        val to = (base + side * 10_000L).coerceIn(0, maxOf(0, s0.durationMs - 500))
-                        player.seekTo(to)
-                        runTo = to
-                        runUntil = t + 700
-                        jump = side to ((if (more && jump?.first == side) jump!!.second else 0) + 10)
-                        jumpAt = at; jumpTick++
-                        shown = false
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                    }
                     fun single(o: Offset) {
                         if (app.store.settings.value.tapToPause && o.x in w * 0.25f..w * 0.75f) { toggle(); poke++ }   // pausing doesn't bring the controls (#336)
                         else { shown = !shown; poke++ }
@@ -524,7 +529,7 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                         val down = awaitFirstDown()
                         val side = sideOf(down.position.x)
                         // in a run of jumps: the tap counts at once
-                        if (dtap && side != 0 && jump?.first == side && down.uptimeMillis < runUntil) {
+                        if (dtap && side != 0 && jump?.first == side && down.uptimeMillis < run[0]) {
                             val up = waitForUpOrCancellation() ?: return@awaitEachGesture
                             up.consume()
                             jumpTo(side, up.position, up.uptimeMillis, more = true)
@@ -568,6 +573,10 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                         }
                         up.consume()
                         if (!dtap) { single(up.position); return@awaitEachGesture }
+                        // a tap that only shows or hides the controls acts now; the layer over them takes a second
+                        // tap. One that pauses (tap to pause, in the middle) still waits, so a double tap doesn't pause
+                        val pauses = app.store.settings.value.tapToPause && up.position.x in w * 0.25f..w * 0.75f
+                        if (!pauses) { shownBefore = shown; single(up.position); return@awaitEachGesture }
                         val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
                         if (second == null) { single(up.position); return@awaitEachGesture }
                         val s2 = sideOf(second.position.x)
@@ -683,10 +692,23 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
         if (st.buffering && (!shown || !touch)) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
         }
-        // Liminal 3.4: the controls come and go quickly, a plain fade
-        AnimatedVisibility(shown || st.ended || !st.playing && tv, enter = fadeIn(tween(140)), exit = fadeOut(tween(180)), modifier = Modifier.fillMaxSize()) {
+        // Liminal 3.4: the controls come and go quickly, a plain fade. While a double-tap jump has taken them
+        // away they aren't drawn at all: still fading, they would catch the next tap (on Previous or Next)
+        if (jump == null || shown || st.ended) AnimatedVisibility(shown || st.ended || !st.playing && tv, enter = fadeIn(tween(90)), exit = fadeOut(tween(180)), modifier = Modifier.fillMaxSize()) {
             if (touch) TouchOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, ::seekBy, { poke++ }, { settings = true })
             else MouseOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, settings, { settings = it; poke++ }, playFocus.takeIf { tv }) { inBar = it }
+        }
+        // just after a tap: the second one of a double tap lands here, not on the buttons that just appeared
+        shownBefore?.let { before ->
+            Box(Modifier.fillMaxSize().pointerInput(w, before) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    val side = sideOf(down.position.x)
+                    if (side == 0) { shown = before; toggle() } else jumpTo(side, down.position, down.uptimeMillis, more = false)
+                    shownBefore = null
+                }
+            })
         }
         SponsorPill(app, lifted = shown || st.ended || !st.playing)
         if (!touch && !tv) PlayerRightClickMenu(app, menuAt, { menuAt = null; poke++ }, { app.playback.keysHelp = true })
@@ -786,22 +808,19 @@ private fun TouchOverlay(
         }
         // bottom: time, full screen, seek bar
         Column(
+            // outside full screen the whole group sits 10 dp lower: the seek line on the video's bottom edge,
+            // the time and the full screen button right above it
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp) else it },
+                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp) else it.offset(y = 10.dp) },
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TimePills(app, st, dragging, remaining, toLive = { player.seekTo(st.durationMs); poke() }) { remaining = !remaining; poke() }
-                Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TimePills(app, st, dragging, remaining, Modifier.weight(1f), toLive = { player.seekTo(st.durationMs); poke() }) { remaining = !remaining; poke() }
                 if (st.speed != 1f) Text("${st.speed}x", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(end = 6.dp).height(28.dp).clip(CircleShape).background(PILL).clickable(onClick = openSettings).wrapContentHeight().padding(horizontal = 12.dp))
                 FullscreenButton(app, fullscreen)
             }
-            // outside full screen the bar ran to the video's edges and the handle stuck out past them (#56)
-            // Liminal 3.4: outside full screen the line runs edge to edge on the video's bottom edge, as YouTube's
-            // (the bar is 24 dp tall with its line in the middle: moved down so the line sits on the edge)
-            Box(if (fullscreen) Modifier else Modifier.offset(y = 10.dp)) {
-                SeekBar(app, st, dragging, onDrag) { f -> player.seekTo((f * st.durationMs).toLong()); onDragEnd() }
-            }
+            // outside full screen the line runs edge to edge (the bar is 24 dp tall with its line in the middle)
+            SeekBar(app, st, dragging, onDrag) { f -> player.seekTo((f * st.durationMs).toLong()); onDragEnd() }
             if (fullscreen) FullscreenActions(app) { poke() }
         }
     }
@@ -903,11 +922,11 @@ private fun PlayButton(st: PlayerState, onClick: () -> Unit) {
 
 /** the time in a pill (a tap: what is left instead), and the chapter playing in another, which opens the list */
 @Composable
-private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remaining: Boolean, toLive: () -> Unit = {}, onTime: () -> Unit) {
+private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remaining: Boolean, modifier: Modifier = Modifier, toLive: () -> Unit = {}, onTime: () -> Unit) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     val live = app.playback.video?.live == true
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // live and behind the edge (gone back, #415): a grey dot, how far behind, and a tap goes back to live
         val behind = if (live) st.durationMs - pos else 0L
         val edge = behind < 30_000
@@ -924,10 +943,11 @@ private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remainin
             }
         }
         if (chapter != null && chapter.title.isNotEmpty()) Row(
-            Modifier.height(28.dp).clip(CircleShape).clickable { app.chaptersOpen = true }.padding(start = 4.dp, end = 4.dp),
+            // the chapter takes the room left and is cut short there, never pushing the full screen button
+            Modifier.weight(1f, fill = false).height(28.dp).clip(CircleShape).clickable { app.chaptersOpen = true }.padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+            Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(Sym.ChevronRight.outline, null, tint = Color(0xB3FFFFFF), modifier = Modifier.size(16.dp))
         }
     }
