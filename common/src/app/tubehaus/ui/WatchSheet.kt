@@ -3,6 +3,7 @@ package app.tubehaus.ui
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.LaunchedEffect
@@ -50,11 +51,11 @@ import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
 import kotlinx.coroutines.launch
 
-private val MINI_H = 60.dp
-/** the mini player floats: this far in from the sides and up from the tabs, its corners this round */
-private val MINI_SIDE = BAR_SIDE
-private val MINI_GAP = 4.dp
-private val MINI_R = 20.dp
+/** Liminal 3.4: the mini player is the video alone, this wide, in the bottom right corner sitting on the tabs */
+private val MINI_W = 208.dp
+private val MINI_SIDE = 8.dp
+private val MINI_GAP = 0.dp
+private val MINI_R = 10.dp
 
 /**
  * Phones: the video page as a sheet over the app, as in YouTube's app. The page under it
@@ -93,8 +94,8 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
         if (go) app.back(hooks = false) else scope.launch { f.animateTo(0f, settle) }
     } else Modifier)) {
         val w = constraints.maxWidth.toFloat()
-        val miniH = with(d) { MINI_H.toPx() }
-        val miniW = miniH * 16f / 9f
+        val miniW = with(d) { MINI_W.toPx() }.coerceAtMost(w * 0.62f)
+        val miniH = miniW * 9f / 16f
         // a 4:3 video fills the phone's width with a taller box, as YouTube's app (#222), a wider film a flatter one
         // without black bars above and below (#327); upright ones keep 16:9
         val frame = pb.stream?.video?.firstOrNull { it.width > 0 && it.height > 0 }
@@ -103,6 +104,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
         val side = with(d) { MINI_SIDE.toPx() }
         val radius = with(d) { MINI_R.toPx() }
         val miniTop = constraints.maxHeight - maxOf(barPx, nav) - miniH - with(d) { MINI_GAP.toPx() }
+        val miniLeft = w - side - miniW
         val range = (miniTop - top).coerceAtLeast(1f)
         val fling = with(d) { 900.dp.toPx() }
 
@@ -191,54 +193,59 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
             Modifier.fillMaxSize().padding(top = with(d) { (top + videoH).toDp() })
                 .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
         ) { PhoneBody(app, v, list) }
-        // the mini player's bar; the video sits on its left end
-        if (!full) Column(
-            Modifier.fillMaxWidth().padding(horizontal = MINI_SIDE).height(MINI_H)
-                .graphicsLayer {
-                    translationY = miniTop
-                    translationX = swipe.value
-                    alpha = ((f.value - 0.6f) / 0.4f).coerceIn(0f, 1f) * fade()
-                    shadowElevation = 6.dp.toPx() * alpha
-                    shape = Round(MINI_R); clip = true
-                }
-                .background(c.surfaceContainerHigh)
-                .border(0.5.dp, c.outlineVariant.copy(alpha = 0.45f), Round(MINI_R))
-                .drag().clickable(enabled = mini) { app.go(Screen.Watch(v.id)) },
-        ) {
-            val st by app.player.state.collectAsState()
-            Row(Modifier.weight(1f).fillMaxWidth().padding(start = with(d) { miniW.toDp() }, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(v.author, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = { if (st.playing) app.player.pause() else app.player.play() }) {
-                    Icon(if (st.playing) Sym.Pause.fill else Sym.PlayArrow.fill, tr(if (st.playing) "Pause" else "Play"))
-                }
-                IconButton(onClick = { pb.close() }) { Icon(Sym.Close.fill, tr("Close")) }
-            }
-            // fills from the left in every language, as the seek bar (#390)
-            if (st.durationMs > 0) TimeLtr { Box(Modifier.fillMaxWidth().height(2.dp).background(c.outlineVariant)) {
-                Box(Modifier.fillMaxWidth((st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f)).height(2.dp).background(Red))
-            } }
-        }
         // the video: its size and place for this frame, worked out while laying out (nothing recomposes)
         val box = Modifier.layout { m, _ ->
             val k = f.value
             val bw = (w + (miniW - w) * k).toInt().coerceAtLeast(1)
-            val bh = (videoH + (miniH - 2.dp.toPx() - videoH) * k).toInt().coerceAtLeast(1)
+            val bh = (videoH + (miniH - videoH) * k).toInt().coerceAtLeast(1)
             val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(bw, bh))
             layout(p.width, p.height) {
-                // in from the side and its left corners rounding as it folds into the floating card
-                p.placeWithLayer((side * k).toInt(), (top + (miniTop - top) * k).toInt()) {
+                // toward the bottom right corner, its corners rounding as it folds into the small window
+                p.placeWithLayer((miniLeft * k).toInt(), (top + (miniTop - top) * k).toInt()) {
                     translationX = swipe.value; alpha = fade()
-                    if (k > 0f) { shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = radius * k * Corners.k, bottomStart = radius * k * Corners.k); clip = true }
+                    if (k > 0f) { shape = androidx.compose.foundation.shape.RoundedCornerShape(radius * k); clip = true }
                 }
             }
         }
         Box(box.drag()) {
             PlayerBox(app, sheet = Modifier.fillMaxSize(), controls = full)
-            // folded away: the picture is part of the mini player (a tap opens it)
+            // folded away: the picture is the mini player (a tap opens it), its pause and close buttons on it
             if (!full) Box(Modifier.fillMaxSize().clickable(enabled = mini) { app.go(Screen.Watch(v.id)) })
+            if (!full) MiniButtons(app, Modifier.fillMaxSize().graphicsLayer { alpha = ((f.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }, enabled = mini)
+        }
+    }
+}
+
+/**
+ * The mini player's buttons over the picture, as round dark spots: pause or play at the top left, close at the
+ * top right, and a thin progress line along the bottom. The line reads the clock while drawing, so the clock
+ * ticking redraws the line only; the buttons recompose only when playing turns on or off.
+ */
+@Composable
+private fun MiniButtons(app: AppState, modifier: Modifier, enabled: Boolean) {
+    val st = app.player.state.collectAsState()
+    val playing by remember { androidx.compose.runtime.derivedStateOf { st.value.playing } }
+    Box(modifier.drawBehind {
+        val s = st.value
+        if (s.durationMs > 0) {
+            val h = 2.dp.toPx()
+            drawRect(androidx.compose.ui.graphics.Color(0x55FFFFFF), topLeft = Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h))
+            drawRect(Red, topLeft = Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width * (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f), h))
+        }
+    }) {
+        MiniSpot(if (playing) Sym.Pause.fill else Sym.PlayArrow.fill, tr(if (playing) "Pause" else "Play"), Modifier.align(Alignment.TopStart), enabled) {
+            if (playing) app.player.pause() else app.player.play()
+        }
+        MiniSpot(Sym.Close.fill, tr("Close"), Modifier.align(Alignment.TopEnd), enabled) { app.playback.close() }
+    }
+}
+
+/** a 44 pt touch area with a 34 pt dark round spot and a white icon */
+@Composable
+private fun MiniSpot(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    Box(modifier.size(44.dp).clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp).background(androidx.compose.ui.graphics.Color(0x8C000000), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }

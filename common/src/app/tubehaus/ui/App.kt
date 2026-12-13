@@ -317,7 +317,10 @@ internal fun Shell(app: AppState) {
     // phones: the video page is a sheet over the page it was opened from, which stays put under it
     // and is what the rest of the shell lays out (WatchSheet)
     val miniFloat = app.store.settings.state.collectAsState().value.miniFloat
-    val sheet = compact && app.platform.touch && !app.platform.tv && app.playback.video != null && app.playback.song == null && !miniFloat
+    // Liminal 3.4: phones always take the sheet (no header over the video; pulled down it folds into the small
+    // window above the tabs, the same player all the way); the floating window stays for tablets and computers
+    val phoneSheet = compact && app.platform.touch && !app.platform.tv
+    val sheet = phoneSheet && app.playback.video != null && app.playback.song == null
     val shortsOver = compact && app.platform.touch && !app.platform.tv && now is Screen.Shorts && app.stack.size > 1
     val cur = if (sheet && now is Screen.Watch || shortsOver) app.stack.lastOrNull { it !is Screen.Watch && it != now } ?: Screen.Home else now
     val depth = app.stack.lastIndexOf(cur) + 1
@@ -328,7 +331,7 @@ internal fun Shell(app: AppState) {
     // the desktop: while you browse, the video keeps playing in a small window at the bottom right
     // phones and tablets too, with Settings → Floating mini player (the video alone, over the page, as YouTube's)
     // music keeps its bar at the bottom: a song has no picture worth floating
-    val floating = (!app.platform.touch && !app.platform.tv) || (app.platform.touch && !app.platform.tv && miniFloat && app.playback.song == null)
+    val floating = (!app.platform.touch && !app.platform.tv) || (app.platform.touch && !app.platform.tv && !phoneSheet && miniFloat && app.playback.song == null)
     // dragged with the mouse: how far from that corner it was moved, kept inside the window
     var floatAt by remember { mutableStateOf(Offset.Zero) }
     var floatArea by remember { mutableStateOf(IntSize.Zero) }
@@ -444,8 +447,7 @@ internal fun Shell(app: AppState) {
                     enter = slideInVertically(tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) { it } + fadeIn(tween(Motion.SHORT)),
                     exit = slideOutVertically(tween(Motion.SHORT, easing = Motion.emphasizedOut)) { it } + fadeOut(tween(Motion.SHORT)),
                 ) { MiniPlayer(app) }
-                // the sheet's mini player sits here, over this room
-                if (sheet && cur !is Screen.Shorts) Spacer(Modifier.height(66.dp))
+                // Liminal 3.4: the sheet's mini player is a small window over the page's corner, keeping no room here
                 val barOn = (compact || mid) && cur !is Screen.Watch && cur !is Screen.NowPlaying
                 Box(Modifier.onSizeChanged { barPx = it.height }) {
                     if (barOn) androidx.compose.animation.AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {

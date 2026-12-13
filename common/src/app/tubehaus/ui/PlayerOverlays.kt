@@ -65,6 +65,14 @@ internal fun BoxScope.JumpRipple(side: Int, secs: Int, at: Offset, tick: Int, w:
     }
     val shade = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { shade.animateTo(1f, tween(Motion.SHORT)) }
+    // Liminal 3.4: only the seconds jumped so far (+10s, +20s, ...) on that side: no half-moon, ripple or arrows
+    if (LocalLook.current == LIMINAL) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(0.42f).align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd), contentAlignment = Alignment.Center) {
+            Text((if (side < 0) "-" else "+") + secs + "s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.background(Color(0x73000000), Round(50)).padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+        return
+    }
     Box(
         Modifier.fillMaxHeight().fillMaxWidth(0.42f).align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd)
             .clipToBounds()

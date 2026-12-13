@@ -39,6 +39,39 @@ fun open(state: AppState, page: Page) {
     }
 }
 
+/** the player's states to look at (Phase 3.4B): the same fields the real loading sets, no network */
+enum class PlayerMock { Playing, Paused, Loading, Error, Fullscreen }
+
+/** Playback's stream and loading are read-only outside it; the playground sets their state holders directly */
+@Suppress("UNCHECKED_CAST")
+private fun <T> Any.poke(name: String, value: T) {
+    val f = this::class.java.getDeclaredField("$name\$delegate").apply { isAccessible = true }
+    (f.get(this) as androidx.compose.runtime.MutableState<T>).value = value
+}
+
+fun mockPlayer(state: AppState, m: PlayerMock) {
+    val pb = state.playback
+    val v = pb.video ?: Mock.videos[0].also { state.watch(it, Mock.videos.drop(1)) }
+    val player = state.platform.player as FakePlayer
+    if (state.current !is Screen.Watch) state.go(Screen.Watch(v.id))
+    if (m != PlayerMock.Fullscreen && state.fullscreen) state.setFull(false)
+    when (m) {
+        PlayerMock.Loading -> { pb.error = null; pb.poke("loading", true) }
+        PlayerMock.Error -> { pb.poke("loading", false); pb.error = "This video isn't available here (playground)." }
+        else -> {
+            pb.error = null
+            pb.poke("stream", app.tubehaus.engine.Stream(
+                v.id, v.title, v.author, v.channelId, v.lengthSec, v.views, "", emptyList(), false, null,
+                listOf(app.tubehaus.engine.Format(22, "", "video/mp4", "avc1", width = 1920, height = 1080)),
+                emptyList(), emptyList(), Long.MAX_VALUE, "playground",
+            ))
+            pb.poke("loading", false)
+            player.pretend(v.id, v.lengthSec * 1000L, 754_000, playing = m != PlayerMock.Paused)
+            if (m == PlayerMock.Fullscreen) state.setFull(true)
+        }
+    }
+}
+
 fun newState(dark: Int = 0, intro: Boolean = false): AppState {
     // belt and braces: no proxy-less connection can leave the process either (the Offline interceptor answers first)
     java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
@@ -72,6 +105,8 @@ private fun Controls(state: AppState) {
     Column(Modifier.width(200.dp).fillMaxHeight().padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Screen", color = Color.White, fontSize = 13.sp)
         for (p in Page.entries) OutlinedButton(onClick = { open(state, p) }) { Text(p.name, color = Color.White) }
+        Text("Player", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        for (m in PlayerMock.entries) OutlinedButton(onClick = { mockPlayer(state, m) }) { Text(m.name, color = Color.White, fontSize = 12.sp) }
         Text("Theme", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 1) } }) { Text("Light", color = Color.White) }
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 2) } }) { Text("Dark", color = Color.White) }

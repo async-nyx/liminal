@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -682,7 +683,8 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
         if (st.buffering && (!shown || !touch)) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
         }
-        AnimatedVisibility(shown || st.ended || !st.playing && tv, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        // Liminal 3.4: the controls come and go quickly, a plain fade
+        AnimatedVisibility(shown || st.ended || !st.playing && tv, enter = fadeIn(tween(140)), exit = fadeOut(tween(180)), modifier = Modifier.fillMaxSize()) {
             if (touch) TouchOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, ::seekBy, { poke++ }, { settings = true })
             else MouseOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, settings, { settings = it; poke++ }, playFocus.takeIf { tv }) { inBar = it }
         }
@@ -734,15 +736,8 @@ private fun TouchOverlay(
     val player = app.player
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var remaining by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(Color(0x3D000000)).drawWithCache {
-        val edge = (if (fullscreen) 120.dp else 72.dp).toPx().coerceAtMost(size.height / 2)
-        val top = Brush.verticalGradient(listOf(Color(0x8C000000), Color.Transparent), endY = edge)
-        val bottom = Brush.verticalGradient(listOf(Color.Transparent, Color(0x8C000000)), startY = size.height - edge, endY = size.height)
-        onDrawBehind {
-            drawRect(top, size = Size(size.width, edge))
-            drawRect(bottom, topLeft = Offset(0f, size.height - edge), size = Size(size.width, edge))
-        }
-    }) {
+    // Liminal 3.4: one flat dim over the picture, no gradient bands (one layer, one draw)
+    Box(Modifier.fillMaxSize().background(Color(0x59000000))) {
         // top: a chevron that folds the video into the mini player (in full screen: back out of it),
         // the title and channel in full screen; captions and settings on the right
         Row(
@@ -776,7 +771,8 @@ private fun TouchOverlay(
             IconButton(onClick = openSettings) { Icon(Sym.Settings.outline, tr("Settings"), tint = Color.White) }
         }
         // centre: back 10s, play/pause, forward 10s (or next when it has ended)
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen) 56.dp else 28.dp)) {
+        // Liminal 3.4: smaller buttons (about 18 % under the old ones), further apart, each still at least 44 pt to touch
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen) 64.dp else 40.dp)) {
             SkipButton(Sym.SkipPrevious.fill, tr("Previous")) { app.playback.previous(); poke() }
             PlayButton(st) {
                 when {
@@ -801,7 +797,9 @@ private fun TouchOverlay(
                 FullscreenButton(app, fullscreen)
             }
             // outside full screen the bar ran to the video's edges and the handle stuck out past them (#56)
-            Box(Modifier.padding(horizontal = if (fullscreen) 0.dp else 12.dp)) {
+            // Liminal 3.4: outside full screen the line runs edge to edge on the video's bottom edge, as YouTube's
+            // (the bar is 24 dp tall with its line in the middle: moved down so the line sits on the edge)
+            Box(if (fullscreen) Modifier else Modifier.offset(y = 10.dp)) {
                 SeekBar(app, st, dragging, onDrag) { f -> player.seekTo((f * st.durationMs).toLong()); onDragEnd() }
             }
             if (fullscreen) FullscreenActions(app) { poke() }
@@ -870,12 +868,12 @@ private fun SkipButton(icon: ImageVector, label: String, enabled: Boolean = true
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(
-        Modifier.size(52.dp).squeeze(src, 0.82f).clip(CircleShape)
+        Modifier.size(46.dp).squeeze(src, 0.82f).clip(CircleShape)
             .clickable(src, androidx.compose.foundation.LocalIndication.current, enabled = enabled) {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); onClick()
             },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (enabled) Color.White else Color(0x4DFFFFFF), modifier = Modifier.size(36.dp)) }
+    ) { Icon(icon, label, tint = if (enabled) Color.White else Color(0x4DFFFFFF), modifier = Modifier.size(30.dp)) }
 }
 
 /** play, pause, replay or the loading ring, in one round button; the icon pops from one to the next */
@@ -884,7 +882,7 @@ private fun PlayButton(st: PlayerState, onClick: () -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val what = when { st.buffering && !st.ended -> 0; st.ended -> 1; st.playing -> 2; else -> 3 }
     Box(
-        Modifier.size(66.dp).squeeze(src, 0.88f).clip(CircleShape).background(PILL)
+        Modifier.size(56.dp).squeeze(src, 0.88f).clip(CircleShape).background(PILL)
             .clickable(src, androidx.compose.foundation.LocalIndication.current, enabled = what != 0, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -894,10 +892,10 @@ private fun PlayButton(st: PlayerState, onClick: () -> Unit) {
                 (androidx.compose.animation.scaleOut(sp, targetScale = 0.6f) + fadeOut(tween(90)))
         }, contentAlignment = Alignment.Center) { w ->
             when (w) {
-                0 -> CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
-                1 -> Icon(Sym.Replay.fill, tr("Replay"), tint = Color.White, modifier = Modifier.size(44.dp))
-                2 -> Icon(Sym.Pause.fill, tr("Pause"), tint = Color.White, modifier = Modifier.size(44.dp))
-                else -> Icon(Sym.PlayArrow.fill, tr("Play"), tint = Color.White, modifier = Modifier.size(48.dp))
+                0 -> CircularProgressIndicator(Modifier.size(32.dp), color = Color.White, strokeWidth = 2.5.dp)
+                1 -> Icon(Sym.Replay.fill, tr("Replay"), tint = Color.White, modifier = Modifier.size(36.dp))
+                2 -> Icon(Sym.Pause.fill, tr("Pause"), tint = Color.White, modifier = Modifier.size(36.dp))
+                else -> Icon(Sym.PlayArrow.fill, tr("Play"), tint = Color.White, modifier = Modifier.size(40.dp))
             }
         }
     }
@@ -913,19 +911,20 @@ private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remainin
         // live and behind the edge (gone back, #415): a grey dot, how far behind, and a tap goes back to live
         val behind = if (live) st.durationMs - pos else 0L
         val edge = behind < 30_000
-        Row(Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable(enabled = !live || !edge, onClick = if (live) toLive else onTime).padding(horizontal = 12.dp),
+        // Liminal 3.4: the time as plain text on the dimmed picture, no pill
+        Row(Modifier.height(28.dp).clip(CircleShape).clickable(enabled = !live || !edge, onClick = if (live) toLive else onTime).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (live) {
                 Box(Modifier.size(8.dp).background(if (edge) Red else Color(0xFF9E9E9E), CircleShape))
                 Text(tr("LIVE"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 6.dp))
                 if (!edge) Text(" -" + durationMs(behind), color = Color(0xB3FFFFFF), fontSize = 12.sp)
             } else {
-                Text(if (remaining) "-" + durationMs(maxOf(0L, st.durationMs - pos)) else durationMs(pos), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(" / " + durationMs(st.durationMs), color = Color(0xB3FFFFFF), fontSize = 12.sp)
+                Text(if (remaining) "-" + durationMs(maxOf(0L, st.durationMs - pos)) else durationMs(pos), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(" / " + durationMs(st.durationMs), color = Color(0xCCFFFFFF), fontSize = 13.sp)
             }
         }
         if (chapter != null && chapter.title.isNotEmpty()) Row(
-            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable { app.chaptersOpen = true }.padding(start = 12.dp, end = 8.dp),
+            Modifier.height(28.dp).clip(CircleShape).clickable { app.chaptersOpen = true }.padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
