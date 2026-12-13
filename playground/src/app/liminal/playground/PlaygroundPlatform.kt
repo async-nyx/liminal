@@ -37,6 +37,23 @@ class PlaygroundPlatform(dir: Path) : Platform {
     override fun openExternal(url: String) { println("playground: would open $url") }
     override fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) = done(false)
     override fun openTextFile(done: (String?) -> Unit) = done(null)
+    /** a picture from this computer, cropped to a square JPEG, as the phone's picker gives it */
+    override fun openImage(side: Int, done: (ByteArray?) -> Unit) {
+        val d = java.awt.FileDialog(null as java.awt.Frame?, "Pick a photo", java.awt.FileDialog.LOAD)
+        d.setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") } }
+        d.isVisible = true
+        val f = d.files.firstOrNull() ?: return done(null)
+        val img = runCatching { javax.imageio.ImageIO.read(f) }.getOrNull() ?: return done(null)
+        val k = side.toDouble() / minOf(img.width, img.height)
+        val out = java.awt.image.BufferedImage(side, side, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        out.createGraphics().apply {
+            setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            val w = (img.width * k).toInt(); val h = (img.height * k).toInt()
+            drawImage(img, (side - w) / 2, (side - h) / 2, w, h, null); dispose()
+        }
+        val bytes = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(out, "jpg", it) }.toByteArray()
+        done(bytes)
+    }
     override fun setFullscreen(on: Boolean) {}
     override fun bundledText(name: String): String? =
         PlaygroundPlatform::class.java.getResourceAsStream("/$name")?.use { it.readBytes().decodeToString() }

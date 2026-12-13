@@ -14183,6 +14183,8 @@ private val VI by lazy { mapOf(
     "Add to my playlist" to "Thêm vào danh sách phát",
     "Remove from my playlist" to "Xóa khỏi danh sách phát",
     "Added to your playlist" to "Đã thêm vào danh sách phát",
+    "Change photo" to "Đổi ảnh", "Add a photo" to "Thêm ảnh", "Remove photo" to "Xoá ảnh", "Change name" to "Đổi tên",
+    "Your name" to "Tên của bạn", "Your photo" to "Ảnh của bạn", "Couldn't save the photo" to "Không lưu được ảnh",
     "Your playlist is empty. Add videos from a video's ⋮ menu." to "Danh sách phát trống. Thêm video từ menu ⋮ của video.",
     "No songs yet. Search for one above." to "Chưa có bài hát nào. Hãy tìm ở ô phía trên.",
     "Select" to "Chọn",

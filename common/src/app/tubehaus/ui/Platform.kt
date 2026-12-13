@@ -71,6 +71,11 @@ interface Platform {
     fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit)
     /** lets the user pick a file; calls [done] with its text (null when cancelled) */
     fun openTextFile(done: (String?) -> Unit)
+    /**
+     * Liminal 3.4: one photo picked for the "You" picture, as a small square JPEG (at most [side] pixels), on the main
+     * thread; null when cancelled or where there is no picker. It stays on the device.
+     */
+    fun openImage(side: Int = 256, done: (ByteArray?) -> Unit) { done(null) }
     /** lets the user pick one file or several; calls [done] with each one's name and text (none when cancelled) */
     fun openTextFiles(done: (List<Pair<String, String>>) -> Unit) = openTextFile { t -> done(if (t == null) emptyList() else listOf("" to t)) }
     /** a folder picked (a Google Takeout): its .csv, .json and .html files, in its folders too, as (path under it, text) */

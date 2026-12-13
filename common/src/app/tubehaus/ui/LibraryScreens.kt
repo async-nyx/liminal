@@ -429,9 +429,11 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
     val c = MaterialTheme.colorScheme
     val profile = app.store.settings.value.profile
     val hide = app.store.settings.value.hideThumbs
+    val lim = LocalLook.current == LIMINAL
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         // who: the profile in use (Settings > Profiles), as YouTube shows the account
-        item {
+        // Liminal 3.4: your picture and name, both changeable (YouHeader.kt)
+        if (lim) item { YouHeader(app) } else item {
             Row(Modifier.fillMaxWidth().clickable { app.go(Screen.Learned) }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)

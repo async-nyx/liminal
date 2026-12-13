@@ -274,6 +274,10 @@ data class Settings(
     val miniWidth: Int = 0,
     /** the floating mini player shows the title and buttons under the video; off: the video alone, buttons on it */
     val miniDetails: Boolean = true,
+    /** Liminal 3.4: the name on the "You" page (empty: the profile's name, else "You") */
+    val youName: String = "",
+    /** Liminal 3.4: when the "You" picture (you.jpg in the data folder) was last set; 0: none, the initial instead */
+    val youPhoto: Long = 0,
     /** touch screens: a tap on the video plays or pauses it (else it shows the controls) */
     val tapToPause: Boolean = false,
     /** read about 20 minutes ahead instead of 5 (more memory) */

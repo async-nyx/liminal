@@ -27,6 +27,20 @@ import platform.UIKit.UIViewController
 import platform.UIKit.popoverPresentationController
 import platform.UniformTypeIdentifiers.UTTypeItem
 import platform.darwin.NSObject
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+import platform.Foundation.NSItemProvider
+import platform.PhotosUI.PHPickerConfiguration
+import platform.PhotosUI.PHPickerFilter
+import platform.PhotosUI.PHPickerResult
+import platform.PhotosUI.PHPickerViewController
+import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
+import platform.UIKit.UIImage
+import platform.UIKit.UIImageJPEGRepresentation
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
+import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
+import platform.CoreGraphics.CGSizeMake
 import platform.CoreGraphics.CGRectMake
 import kotlinx.cinterop.useContents
 
@@ -131,6 +145,29 @@ class IosPlatform : Platform {
         present(vc)
     }
 
+    /**
+     * Liminal 3.4: the system's photo picker (it runs outside the app: no access to the photo library is asked
+     * for or given); the photo picked comes back cropped to a small square JPEG
+     */
+    private var photoPicker: PhotoPickerDelegate? = null
+    override fun openImage(side: Int, done: (ByteArray?) -> Unit) {
+        val conf = PHPickerConfiguration()
+        conf.filter = PHPickerFilter.imagesFilter
+        conf.selectionLimit = 1
+        val vc = PHPickerViewController(configuration = conf)
+        photoPicker = PhotoPickerDelegate { provider ->
+            photoPicker = null
+            if (provider == null || !provider.hasItemConformingToTypeIdentifier("public.image")) { done(null); return@PhotoPickerDelegate }
+            // the photo's own data (JPEG, HEIC, PNG...): UIImage reads them all
+            provider.loadDataRepresentationForTypeIdentifier("public.image") { data, _ ->
+                val bytes = data?.let { UIImage.imageWithData(it) }?.let { squareJpeg(it, side) }
+                dispatch_async(dispatch_get_main_queue()) { done(bytes) }
+            }
+        }
+        vc.delegate = photoPicker
+        present(vc)
+    }
+
     override fun openTextFiles(done: (List<Pair<String, String>>) -> Unit) {
         val vc = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
         vc.allowsMultipleSelection = true
@@ -161,6 +198,31 @@ class IosPlatform : Platform {
 
     override fun brightness(): Float = UIScreen.mainScreen.brightness.toFloat()
     override fun setBrightness(v: Float) { UIScreen.mainScreen.brightness = v.toDouble().coerceIn(0.0, 1.0) }
+}
+
+private class PhotoPickerDelegate(val picked: (NSItemProvider?) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
+    override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
+        picker.dismissViewControllerAnimated(true, null)
+        picked((didFinishPicking.firstOrNull() as? PHPickerResult)?.itemProvider)
+    }
+}
+
+/** [img] scaled to cover a [side] x [side] square, centred, as a JPEG */
+private fun squareJpeg(img: UIImage, side: Int): ByteArray? {
+    val (w, h) = img.size.useContents { width to height }
+    if (w <= 0.0 || h <= 0.0) return null
+    val s = side.toDouble()
+    val k = s / minOf(w, h)
+    val dw = w * k
+    val dh = h * k
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(s, s), true, 1.0)
+    img.drawInRect(CGRectMake((s - dw) / 2, (s - dh) / 2, dw, dh))
+    val out = UIGraphicsGetImageFromCurrentImageContext()
+    UIGraphicsEndImageContext()
+    val data = out?.let { UIImageJPEGRepresentation(it, 0.85) } ?: return null
+    val n = data.length.toInt()
+    if (n <= 0) return null
+    return ByteArray(n).also { b -> b.usePinned { platform.posix.memcpy(it.addressOf(0), data.bytes, data.length) } }
 }
 
 private class ManyPickerDelegate(val picked: (List<NSURL>) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {

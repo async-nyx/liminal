@@ -46,10 +46,29 @@ val TOPICS = linkedMapOf(
     "Learning" to "UCtFRv9O2AHqOZjjynzrv-xg",
     "Gaming" to "UCOpNcN46UbXVtpKMrmU4Abg",
     "Fashion & beauty" to "UCrpQ4p1Ql_hG8rKXIKM1MOQ",
+    // no channel of YouTube's for it: a search for podcasts (videos only), see [TopicScreen]
+    "Podcasts" to "",
 )
 
+/**
+ * Liminal 3.4: switching between Home's chips, the page slides in from the side the chip sits on: the chip
+ * pressed sets [dir] (1 from the right, -1 from the left) and the page coming in takes it once.
+ */
+object ChipSlide {
+    var dir = 0
+    fun take(): Int = dir.also { dir = 0 }
+    /** where a page sits in the row: Home first, then the topics */
+    fun at(s: Screen): Int = when { s == Screen.Home -> 0; s is Screen.Topic && s.key in TOP_TOPICS -> TOP_TOPICS.indexOf(s.key) + 1; else -> -1 }
+    fun go(app: AppState, to: Screen) {
+        val from = at(app.stack.firstOrNull() ?: Screen.Home); val n = at(to)
+        dir = if (from >= 0 && n >= 0 && n != from) (if (n > from) 1 else -1) else 0
+        app.go(to)
+    }
+}
+
 /** the topics that are tabs at the top on a phone; the rest are under "More" */
-val TOP_TOPICS = listOf("Live")
+// Liminal 3.4: Home, Music, Podcasts, Live, Gaming in that order, nothing under "More"
+val TOP_TOPICS = listOf("Music", "Podcasts", "Live", "Gaming")
 
 /** the screens the phone's top tabs switch between, all under Home in the bottom bar */
 fun Screen.underHome(): Boolean = this == Screen.Home || this == Screen.Subs || (this is Screen.Topic && key in TOP_TOPICS)
@@ -58,7 +77,8 @@ fun Screen.underHome(): Boolean = this == Screen.Home || this == Screen.Subs || 
 fun TopicScreen(app: AppState, key: String) {
     val id = TOPICS[key] ?: return
     val scope = rememberCoroutineScope { Quiet }
-    val pager = rememberPager("topic:$key", { YouTube.channel(id, null as String?).items }, { YouTube.browseMore(it) })
+    val pager = if (key == "Podcasts") rememberPager("topic:$key", { YouTube.search("podcast", YouTube.Filter.VIDEOS) }, { YouTube.searchMore(it) })
+        else rememberPager("topic:$key", { YouTube.channel(id, null as String?).items }, { YouTube.browseMore(it) })
     val noShorts = app.noShorts
     val items: List<Item> = pager.items.filter { !(noShorts && it is Video && it.short) && !(it is Video && it.members) }
     // a topic opened from "More" has a title above it; the top tabs already say which one is open
@@ -108,14 +128,17 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        if (onHome) {
+        val lim = LocalLook.current == LIMINAL && !app.platform.tv
+        // Liminal 3.4: Home is one chip; the feed's modes stay as they were set
+        if (onHome && lim) Chip(true, onClick = { HomeCtl.show(0) }, label = tr("Home"))
+        if (onHome && !lim) {
             val mode = homeMode(app)
             Chip(mode == 0, onClick = { HomeCtl.show(0) }, label = tr("All"))
             Chip(mode == 2, onClick = { HomeCtl.show(2) }, label = tr("New to you"), icon = Sym.Bolt.outline)
             Chip(mode == 1, onClick = { HomeCtl.show(1) }, label = tr("Discover"), icon = Sym.Explore.outline)
         }
-        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label) { app.go(s) } }
-        if (discover) Box {
+        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label) { if (lim) ChipSlide.go(app, s) else app.go(s) } }
+        if (discover && !lim) Box {
             TopTab(false, tr("More")) { more = true }
             DropdownMenu(more, onDismissRequest = { more = false }) {
                 for (k in TOPICS.keys) if (k !in TOP_TOPICS) DropdownMenuItem(

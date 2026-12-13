@@ -58,19 +58,22 @@ fun LearnedScreen(app: AppState) {
                 Text(
                     tr("Separate tastes, such as one for documentaries and one for music. What you watch teaches only the profile in use; switch it from Home."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 8.dp),
                 )
             }
+            // Liminal 3.4: every part on the same 16 dp margin; even rows with a hairline between them, the state
+            // ("In use" as a soft pill, or Use) and the menu at the same place on each row
+            item { HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant) }
             items(names, key = { "p:" + it }) { n ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(profileLabel(n), Modifier.weight(1f), maxLines = 1)
-                    if (n == st.profile) Text(tr("In use"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 12.dp))
+                Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(profileLabel(n), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                    if (n == st.profile) Text(tr("In use"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, Round(50)).padding(horizontal = 10.dp, vertical = 4.dp))
                     else TextButton(onClick = { Profiles.switch(app.store, n); app.rec.clearCache(); clearHome() }) { Text(tr("Use")) }
                     Box {
                         var menu by remember { mutableStateOf(false) }
-                        TextButton(onClick = { menu = true }) {
-                            androidx.compose.material3.Icon(Sym.MoreVert.fill, tr("More"), Modifier.size(18.dp))
+                        androidx.compose.material3.IconButton(onClick = { menu = true }) {
+                            androidx.compose.material3.Icon(Sym.MoreVert.fill, tr("More"), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         DropdownMenu(menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text(tr("Export")) }, onClick = {
@@ -85,15 +88,22 @@ fun LearnedScreen(app: AppState) {
                         }
                     }
                 }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
             item {
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(onClick = { naming = true }) { Text(tr("New profile")) }
-                    TextButton(onClick = {
+                // two equal buttons side by side
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = { naming = true }, modifier = Modifier.weight(1f).height(40.dp), shape = Round(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                        Icon(Sym.Add.outline, null, Modifier.size(18.dp)); Text(tr("New profile"), Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
+                    androidx.compose.material3.OutlinedButton(onClick = {
                         app.platform.openTextFile { text ->
                             if (text != null && importProfile(app, text) == null) app.toast(tr("This file isn't a Liminal profile"))
                         }
-                    }) { Text(tr("Import a profile")) }
+                    }, modifier = Modifier.weight(1f).height(40.dp), shape = Round(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                        Icon(Sym.Download.outline, null, Modifier.size(18.dp)); Text(tr("Import a profile"), Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
                 }
             }
             if (names.size > 1) item { SectionTitle(tr("Profile: {p}").replace("{p}", profileLabel(st.profile))) }

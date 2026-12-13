@@ -292,6 +292,13 @@ fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, atTop: () -> Bool
  */
 @Composable
 fun Skeleton(rows: Boolean = false, wide: Boolean = false) {
+    // Liminal 3.4: a plain spinning ring while a page loads, not grey shapes
+    if (LocalLook.current == LIMINAL) {
+        Box(Modifier.fillMaxSize().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(30.dp), color = accent, strokeWidth = 2.5.dp)
+        }
+        return
+    }
     val phone = LocalCompact.current
     val sweep by rememberInfiniteTransition().animateFloat(
         0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),

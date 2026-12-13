@@ -337,6 +337,33 @@ fun ResumeCard(app: AppState) {
             app.go(Screen.NowPlaying)
         } else app.watch(v)
     }
+    // Liminal 3.4 (phones): one flat row, 64 dp: a small picture with how far you got, the title on one line,
+    // the time, and play and close at the end; nothing while this very video is the one playing
+    if (phone && LocalLook.current == LIMINAL) {
+        if (app.playback.video?.id == v.id) return
+        val c = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().clickable { go() }.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.foundation.layout.Box(Modifier.width(92.dp).aspectRatio(16f / 9f).clip(Round(6.dp)).background(c.surfaceVariant)) {
+                if (!app.store.settings.value.hideThumbs) Img(v.thumb, Modifier.fillMaxSize())
+                androidx.compose.foundation.layout.Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color(0x66FFFFFF))) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth((p[0].toFloat() / p[1].coerceAtLeast(1)).coerceIn(0f, 1f)).height(2.dp).background(Red))
+                }
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(tr("Continue"), style = MaterialTheme.typography.labelSmall, color = accent)
+                Text(titleOf(v, app), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(duration(p[0].toInt()).ifEmpty { "0:00" } + " / " + duration(p[1].toInt()), style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                    color = c.onSurfaceVariant)
+            }
+            IconButton(onClick = { go() }) { Icon(Sym.PlayArrow.fill, tr("Continue"), tint = accent) }
+            IconButton(onClick = { app.store.settings.update { it.copy(resumeHidden = v.id) } }) { Icon(Sym.Close.outline, tr("Close"), Modifier.size(20.dp), tint = c.onSurfaceVariant) }
+        }
+        androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = c.outlineVariant)
+        return
+    }
     Row(
         Modifier.padding(horizontal = if (phone) 12.dp else 4.dp, vertical = 8.dp).widthIn(max = 760.dp).fillMaxWidth()
             .clip(Round(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer)

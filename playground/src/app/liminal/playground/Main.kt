@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -88,15 +92,28 @@ fun newState(dark: Int = 0, intro: Boolean = false): AppState {
  */
 fun main() = application {
     val state = remember { newState(dark = 1) }
+    // the phone in a window of its own, exactly the phone's size and with no title bar: sheets, menus and
+    // dialogs open over the whole window on a computer, so here they cover the phone and nothing beside it
+    // (in one window with the buttons they spread past the phone, which an iPhone never does)
+    val at = androidx.compose.ui.window.WindowPosition(androidx.compose.ui.Alignment.Center)
     Window(
         onCloseRequest = ::exitApplication,
         title = "Liminal UI Playground · iPhone 14 (390×844) · development only",
-        state = rememberWindowState(size = DpSize(Iphone14.width + 220.dp, Iphone14.height + 60.dp)),
+        undecorated = true, resizable = false,
+        state = rememberWindowState(size = DpSize(Iphone14.width, Iphone14.height), position = at),
     ) {
-        Row(Modifier.background(Color(0xFF2B2D31)).padding(8.dp)) {
+        Box(Modifier.background(Color(0xFF2B2D31))) {
             PhoneFrame(state)
-            Controls(state)
+            // the status bar's strip moves the window (there is no title bar)
+            WindowDraggableArea(Modifier.fillMaxWidth().height(Iphone14.safeTop))
         }
+    }
+    Window(
+        onCloseRequest = ::exitApplication,
+        title = "Liminal Playground · controls",
+        state = rememberWindowState(size = DpSize(230.dp, Iphone14.height)),
+    ) {
+        Box(Modifier.background(Color(0xFF2B2D31)).padding(8.dp)) { Controls(state) }
     }
 }
 

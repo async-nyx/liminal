@@ -525,8 +525,10 @@ internal fun Shell(app: AppState) {
                   // left, a tab settles from a touch smaller (not the watch page or Shorts: a video
                   // surface shouldn't be see-through or moving while it starts)
                   val move = remember { app.lastMove }
+                  // Liminal 3.4: one of Home's chips: in from the side it sits on
+                  val chip = remember { ChipSlide.take() }
                   val shown = remember { Animatable(if (cur is Screen.Watch || cur is Screen.Shorts) 1f else 0f) }
-                  LaunchedEffect(Unit) { shown.animateTo(1f, if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
+                  LaunchedEffect(Unit) { shown.animateTo(1f, if (chip != 0) tween(260, easing = Motion.out) else if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
                   Box(Modifier.fillMaxSize().then(if (swipeBack && !shortsOver) backSwipe else Modifier).graphicsLayer {
                       translationX = if (shortsOver) 0f else edge.value * size.width
                       // Android's predictive back: the page draws in a little and leans away from the edge being swiped
@@ -544,7 +546,7 @@ internal fun Shell(app: AppState) {
                           1 -> if (cur is Screen.NowPlaying) translationY = rest * 72.dp.toPx() else translationX += rest * 40.dp.toPx()
                           -1 -> translationX += -rest * 24.dp.toPx()
                           // a tab: the page rises in a little, as on the web
-                          else -> translationY = rest * 10.dp.toPx()
+                          else -> if (chip != 0) translationX += rest * chip * size.width * 0.3f else translationY = rest * 10.dp.toPx()
                       }
                   }) { key(app.reload.value) {
                     when (cur) {
