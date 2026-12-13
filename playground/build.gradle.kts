@@ -3,7 +3,7 @@
 // The same Compose screens as the iOS app (common/src), compiled for the desktop JVM, in an
 // iPhone 14 frame (390 x 844 points) with offline mock data: no network, no account, no server.
 //   ./gradlew :playground:run           a window to look at
-//   ./gradlew :playground:hotRunJvm      the same with Compose Hot Reload (edit, save, see)
+//   ./gradlew :playground:hotRun --autoReload   the same with Compose Hot Reload (edit, save, see)
 //   ./gradlew :playground:shots          PNGs of each screen, light and dark, without a window
 //
 // Never a dependency of :ios and never in the IPA: verify/ checks that ios/build.gradle.kts and
@@ -82,3 +82,8 @@ tasks.register<JavaExec>("shots") {
     args(layout.buildDirectory.dir("shots").get().asFile.absolutePath)
     jvmArgs("-Djava.awt.headless=true", "-Xmx1024m")
 }
+
+// Hot Reload's recompiler starts `cmd /c gradlew.bat` in the project folder. With
+// NoDefaultCurrentDirectoryInExePath set (some shells and agents set it), cmd doesn't look in the current
+// folder and auto-reload never runs. Development only: the playground's own run tasks clear it.
+tasks.withType<JavaExec>().configureEach { environment.remove("NoDefaultCurrentDirectoryInExePath") }

@@ -23,14 +23,19 @@ Needs JDK 21. Use JetBrains Runtime for Hot Reload.
 ```
 gradlew :playground:run          # window with page / theme controls
 gradlew :playground:shots        # renders Home, Search, Watch, Mini player, Settings × light/dark to build/shots (3x PNG)
-gradlew :playground:hotRun       # Compose Hot Reload; after editing, run:  gradlew :playground:reload
+gradlew :playground:hotRun --autoReload   # Compose Hot Reload: edit, save, see (manual: gradlew :playground:reload)
 ```
 
 ## Measured (Windows 11, JBR 21.0.11)
 
+Auto-reload first failed on Windows: the recompiler runs `cmd /c gradlew.bat`, and with
+`NoDefaultCurrentDirectoryInExePath` set in the environment, cmd doesn't search the project folder. The
+playground's run tasks now clear that variable (`playground/build.gradle.kts`). This is development only.
+
+
 | Path | Edit → visible |
 |---|---|
-| `:playground:reload` (Hot Reload, state kept) | ~20 s on the first reload, ~15 s after that |
-| `hotRun --autoReload` | Did not fire. The log shows that the recompiler could not find `gradlew.bat` on Windows. Use a manual `reload` |
+| `hotRun --autoReload`, save in the editor (Phase 3.2) | **3.8–5.0 s**, state kept. Measured from the file write to the change on screen, two runs |
+| `:playground:reload` (manual, state kept) | ~20 s on the first reload, ~15 s after that |
 | Restart `:playground:run` (incremental build) | Fallback, ~10 s compile plus start-up |
 | `:playground:shots` | 5–21 s per screen once dependencies are cached |

@@ -63,6 +63,30 @@ to keep the 7-day period from expiring.
 SideStore uses its own on-device loopback connection (see its docs) **while it signs or refreshes
 apps**. That is SideStore's own mechanism, not part of Liminal. Liminal itself uses no VPN, proxy or custom DNS.
 
+## Updating: install over the old app and keep your data
+
+Your library, history, settings and downloads live in the app's container. Your server password, token
+and AI key live in the Keychain. iOS keeps both when the new IPA is installed **over** the old one, if:
+
+1. the **bundle ID is the same** (`app.liminal.ios`, or the same rewritten ID: SideStore and some
+   Sideloadly options may add your team ID to it, and it stays the same as long as you use the same
+   tool and account);
+2. it is signed by the **same Apple Account** (team). Keychain items belong to the team; a different
+   account means a different app to iOS;
+3. you **don't delete** the app first. In Sideloadly, leave any "remove app before install" option off.
+
+Before every update, and always before changing Apple Accounts, use Settings → Data → **Export**. The
+backup holds subscriptions, history and playlists. Import puts them back if the container is lost.
+Secrets aren't in the backup on purpose, so you would type them again.
+
+Refreshing every 7 days re-signs the same app. It doesn't touch your data.
+
+## Your Apple Account stays with you
+
+Nobody working on Liminal, Claude included, ever needs your Apple Account password. Type it only into
+Sideloadly or SideStore on your own device. Neither this repository nor its CI holds any Apple
+credential, certificate or key, and the `verify` tests fail if one is committed.
+
 ## After installing
 
 - Settings → Licenses and source: shows GPL-3.0, upstream credit and third-party notices.
