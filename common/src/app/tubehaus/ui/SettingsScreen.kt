@@ -81,6 +81,18 @@ val UNDER_PARTS = listOf(
 
 const val VERSION = "2.9.0"
 
+/**
+ * Liminal 3.4: the only settings a phone shows. "Head|tail": the row's words start with tr(Head) + tail.
+ * Hidden rows keep their saved values and defaults; nothing in Settings, import or export changes.
+ */
+private val KEEP = listOf(
+    "Theme| dark", "Language| language",
+    "Autoplay|", "Captions| subtitles", "Background play|", "Picture in picture when leaving the app|",
+    "Quality| resolution", "SponsorBlock sponsor skip|",
+    "Pause watch history|", "Import| takeout", "Export|", "Clear watch history|", "Erase everything|", "Liminal server|",
+    "YouTube engine|", "Copy error log|", "Liminal version|", "Licenses and source|", "Disclaimer|", "Performance diagnostics|",
+)
+
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
 
@@ -215,6 +227,14 @@ private fun SettingsHome(app: AppState, start: String?) {
             }
             Spacer(Modifier.width(16.dp))
             SettingsRows(app, null, q.trim(), list, starts, Modifier.weight(1f).fillMaxHeight())
+        } else if (!app.platform.tv) Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+            // Liminal 3.4: a short list needs no search box or category pills
+            SettingsRows(app, null, "", list, starts, Modifier.fillMaxSize(), top = 1) {
+                item("title") {
+                    Text(tr("Settings"), style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp))
+                }
+            }
         } else Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
             SettingsRows(app, null, q.trim(), list, starts, Modifier.fillMaxSize(), top = top) {
                 item("title") {
@@ -290,7 +310,8 @@ fun minutesText(min: Long): String =
  * Adds the rows of one category ([cat]) or, while searching ([q]), the rows whose words match it,
  * under the name of their category.
  */
-private class Rows(val scope: LazyListScope, val cat: String?, val q: String, val tv: Boolean, private var n: Int, val starts: MutableMap<String, Int>?) {
+private class Rows(val scope: LazyListScope, val cat: String?, val q: String, val tv: Boolean, private var n: Int, val starts: MutableMap<String, Int>?,
+                   val keep: List<Pair<String, String>>? = null) {
     private var lastCat: String? = null
     var count = 0
     /** the card being filled: how many pieces it has (read when they are drawn, after it is complete) */
@@ -302,7 +323,8 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
         val k = card; val i = k.size++
         afterHead = false
         n++
-        scope.item { Piece(tv, i == 0, i == k.size - 1, content) }
+        val flat = keep != null
+        scope.item { if (flat) FlatRow(i == 0, content) else Piece(tv, i == 0, i == k.size - 1, content) }
     }
     /** a title above a group (Material 3's segmented lists): outside the cards, and the rows after it a group of their own */
     private fun head(content: @Composable () -> Unit) {
@@ -315,9 +337,10 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
         if (cat != null || c == lastCat) return
         lastCat = c; card = Card(); starts?.put(c, n)
         val t = catTitle(c)
-        if (tv) head { Group(t) } else { val ic = catIcon(c); head { CatHead(ic, t) } }
+        if (tv) head { Group(t) } else if (keep != null) head { ListHead(t) } else { val ic = catIcon(c); head { CatHead(ic, t) } }
     }
     fun group(c: String, title: String) {
+        if (keep != null) return
         if (q.isNotEmpty() || (cat != null && c != cat)) return
         enter(c)
         head { Group(title) }
@@ -325,6 +348,7 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
     fun row(c: String, words: String, content: @Composable () -> Unit) {
         val show = if (q.isEmpty()) cat == null || c == cat else q.split(' ').filter { it.isNotBlank() }.all { words.contains(it, ignoreCase = true) }
         if (!show) return
+        if (keep != null && keep.none { (h, t) -> words.startsWith(h + t) }) return
         count++
         enter(c)
         add(content)
@@ -340,6 +364,22 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
 private fun Piece(tv: Boolean, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
     if (tv) { content(); return }
     Segment(first, last, Modifier.padding(horizontal = if (LocalCompact.current) 12.dp else 16.dp)) { content() }
+}
+
+/** Liminal 3.4: a group's name, small and grey above its rows, as iOS lists */
+@Composable
+private fun ListHead(title: String) {
+    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 6.dp))
+}
+
+/** Liminal 3.4: a flat row; a hairline above it, except the first of a group */
+@Composable
+private fun FlatRow(first: Boolean, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        if (!first) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        androidx.compose.runtime.CompositionLocalProvider(LocalFlatRows provides true) { content() }
+    }
 }
 
 /** a category's name at the top of its card, with its icon in a small rounded square */
@@ -378,13 +418,19 @@ private fun SettingsRows(
     val devices = remember { if (app.platform.player.hasVolume) app.platform.player.audioDevices() else emptyList() }
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         head()
-        val r = Rows(this, cat, q, app.platform.tv, top, starts)
+        val r = Rows(this, cat, q, app.platform.tv, top, starts, keep = if (app.platform.tv) null else KEEP.flatMap { val h = it.substringBefore('|'); val t = it.substringAfter('|'); listOf(tr(h) to t, h to t) })
         // ------------------------------------------------------------------ display
         run {
             val themes = listOf("0" to tr("Follow the system"), "1" to tr("Light"), "2" to tr("Dark"), "3" to tr("Black (AMOLED)")) +
                 // Android 12+: Material You, the colours of the wallpaper
                 listOfNotNull(("4" to tr("Wallpaper colours")).takeIf { app.platform.wallpaperColors(false) != null })
-            r.row("display", tr("Theme") + " dark light black") { Seg(tr("Theme"), "${s.dark}", themes) { c -> set { it.copy(dark = c.toInt()) } } }
+            if (app.platform.tv) r.row("display", tr("Theme") + " dark light black") { Seg(tr("Theme"), "${s.dark}", themes) { c -> set { it.copy(dark = c.toInt()) } } }
+            // Liminal 3.4: Light or Dark only. An older "follow the system" or "black" shows as what it looks like now
+            else r.row("display", tr("Theme") + " dark light black") {
+                val sys = androidx.compose.foundation.isSystemInDarkTheme()
+                val now = when (s.dark) { 1 -> "1"; 2, 3 -> "2"; else -> if (sys) "2" else "1" }
+                Seg(tr("Theme"), now, listOf("1" to tr("Light"), "2" to tr("Dark"))) { c -> set { it.copy(dark = c.toInt()) } }
+            }
             if (s.dark == 0) r.row("display", tr("When it's dark") + " night dark black amoled") {
                 Seg(tr("When it's dark"), "${s.nightTheme}", listOf("2" to tr("Dark"), "3" to tr("Black (AMOLED)"))) { c -> set { it.copy(nightTheme = c.toInt()) } }
             }

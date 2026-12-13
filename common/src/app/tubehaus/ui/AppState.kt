@@ -282,7 +282,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     var shortsKeys: ((androidx.compose.ui.input.key.Key) -> Boolean)? = null
 
     /** Shorts are hidden everywhere: by their own switch or by calm mode */
-    val noShorts: Boolean get() = store.settings.value.let { it.calm || it.hideShorts }
+    // Liminal 3.4: no Shorts on phones (no tab, none in lists); a TV keeps the old switches
+    val noShorts: Boolean get() = !platform.tv || store.settings.value.let { it.calm || it.hideShorts }
 
     /** how the last page change went, for its animation: 1 forward, -1 back, 0 to a tab */
     var lastMove = 0

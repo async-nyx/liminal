@@ -148,7 +148,7 @@ fun App(app: AppState) {
             .build()
     }
     key(lang, settings.tvMode) {
-        TubeTheme(settings.dark, app.platform::wallpaperColors, app.platform.font, look = if (app.platform.tv) 0 else when (settings.look) { 0 -> 0; 4 -> 4; else -> 3 }, night = settings.nightTheme, corners = settings.corners) {
+        TubeTheme(settings.dark, app.platform::wallpaperColors, app.platform.font, look = if (app.platform.tv) 0 else LIMINAL, night = settings.nightTheme, corners = settings.corners) {
             val bg = MaterialTheme.colorScheme.background
             LaunchedEffect(bg) { app.platform.titleBar(bg) }
             val tv = app.platform.tv
@@ -660,15 +660,14 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     // Material's own bar: flat, full width, on the bottom edge, the open tab in a coloured pill
     val m3 = !apple && app.store.settings.state.collectAsState().value.phoneBar == "m3"
     Column(if (m3) Modifier.fillMaxWidth().background(c.surfaceContainer).windowInsetsPadding(NavigationBarDefaults.windowInsets)
-        else Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(start = BAR_SIDE, end = BAR_SIDE, top = 4.dp, bottom = 8.dp)) {
+        // Liminal 3.4: flat, full width, the page's colour, a hairline on top; no shadow, no capsule
+        else Modifier.fillMaxWidth().background(c.background).drawBehind {
+            drawLine(c.outlineVariant, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 0.5.dp.toPx())
+        }.windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
         CompositionLocalProvider(LocalM3Bar provides m3) {
         Box(
             if (m3) Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 4.dp)
-            else Modifier.fillMaxWidth().height(if (apple) 58.dp else 62.dp)
-                .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
-                .clip(shape).background(c.surfaceContainerHigh.copy(alpha = 0.97f))
-                .border(0.5.dp, c.outlineVariant.copy(alpha = 0.45f), shape)
-                .padding(horizontal = 4.dp),
+            else Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp),
         ) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again
             androidx.compose.animation.AnimatedContent(
@@ -709,6 +708,24 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     }
 }
 
+/** Liminal 3.4: one tab of the flat bar. The open one is filled and darker; no pill, no spring, no animation */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.FlatTab(t: Tab, sel: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Column(
+        Modifier.weight(1f).fillMaxHeight()
+            .selectable(sel, interactionSource = null, indication = null, role = Role.Tab, onClick = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); onClick()
+            }),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(if (sel) t.on else t.off, null, Modifier.size(24.dp), tint = if (sel) c.onSurface else c.onSurfaceVariant)
+        Text(t.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sel) c.onSurface else c.onSurfaceVariant,
+            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp))
+    }
+}
+
 /** the phone's bar is Material's flat one (Settings → Tab bar) */
 private val LocalM3Bar = androidx.compose.runtime.staticCompositionLocalOf { false }
 
@@ -719,6 +736,7 @@ private val LocalM3Bar = androidx.compose.runtime.staticCompositionLocalOf { fal
  */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.BarTab(t: Tab, sel: Boolean, onClick: () -> Unit) {
+    if (!LocalM3Bar.current) { FlatTab(t, sel, onClick); return }
     val c = MaterialTheme.colorScheme
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()

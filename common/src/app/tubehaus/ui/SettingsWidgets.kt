@@ -47,6 +47,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 
+/** Liminal 3.4: the flat settings list; a switch shows its name only */
+internal val LocalFlatRows = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 internal fun Group(t: String) {
     if (LocalPlatform.current.tv) Text(t, style = MaterialTheme.typography.titleSmall, color = Blue, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
@@ -72,10 +75,11 @@ internal fun SItem(title: String, sub: String, onClick: () -> Unit) {
 @Composable
 internal fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) {
     val tv = LocalPlatform.current.tv
-    Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 0.dp else 60.dp).toggleable(on, enabled = enabled, role = Role.Switch) { set(it) }
+    Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 0.dp else if (LocalFlatRows.current) 50.dp else 60.dp).toggleable(on, enabled = enabled, role = Role.Switch) { set(it) }
         .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Words(title, sub, Modifier.weight(1f).padding(end = 12.dp))
+        val flat = LocalFlatRows.current
+        Words(title, if (flat) "" else sub, Modifier.weight(1f).padding(end = 12.dp))
         // a TV: an "off" switch has to read as a switch on dark and black themes (it nearly vanished);
         // elsewhere the web's switch, teal when on, a white knob on a grey track when off
         Switch(on, null, enabled = enabled, colors = if (tv) SwitchDefaults.colors(
@@ -102,8 +106,24 @@ internal fun Choice(title: String, value: String, options: List<Pair<String, Str
         Box { SItem(title, value) { open = true }; menu() }
         return
     }
-    // the web's .sx-sel: the name on the left, the value in a box on the right with a small arrow
     val c = MaterialTheme.colorScheme
+    // Liminal 3.4: iOS's way, the value in grey on the right and a small arrow, no box
+    if (LocalFlatRows.current) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { open = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(end = 12.dp))
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(value, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 170.dp))
+                    Icon(Sym.KeyboardArrowDown.outline, null, Modifier.padding(start = 4.dp).size(16.dp), tint = c.onSurfaceVariant)
+                }
+                menu()
+            }
+        }
+        return
+    }
+    // the web's .sx-sel: the name on the left, the value in a box on the right with a small arrow
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val phone = LocalCompact.current || maxWidth < 560.dp
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable { open = true }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -136,7 +156,9 @@ internal fun Seg(title: String, sel: String, options: List<Pair<String, String>>
     val dark = c.background.luminance() < 0.5f
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     // stacked under the name when there is little room (a phone, a narrow window)
-    val phone = LocalCompact.current || maxWidth < 560.dp
+    val flat = LocalFlatRows.current
+    // Liminal 3.4: flat rows keep the choice beside the name (two or three short options fit)
+    val phone = (LocalCompact.current || maxWidth < 560.dp) && !flat
     val groove: @Composable (Modifier) -> Unit = { m ->
         Row(m.height(IntrinsicSize.Min).clip(Round(14.dp)).background(c.onSurface.copy(alpha = 0.07f)).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -146,7 +168,7 @@ internal fun Seg(title: String, sel: String, options: List<Pair<String, String>>
                 val bg by animateColorAsState(if (!on) Color.Transparent else if (dark) Color.White.copy(alpha = 0.13f) else c.surfaceContainerHigh, tween(Motion.SHORT))
                 Box(
                     (if (phone) Modifier.weight(1f) else Modifier).fillMaxHeight().heightIn(min = 34.dp)
-                        .then(if (on && !dark) Modifier.shadow(2.dp, seg) else Modifier)
+                        .then(if (on && !dark && !flat) Modifier.shadow(2.dp, seg) else Modifier)
                         .tvClickable(seg, sink = 0.96f) { pick(k) }.clip(seg).background(bg)
                         .padding(horizontal = if (phone) 4.dp else 14.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,

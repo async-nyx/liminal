@@ -33,6 +33,7 @@ val Teal = Color(0xFF2DD4BF)
 /** the teal of "you are here" and of switches that are on: deeper on a light page, as on the web (--acc) */
 val accent: Color
     @Composable @ReadOnlyComposable get() = when {
+        LocalLook.current == LIMINAL -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) LiminalBlueDark else LiminalBlue
         LocalLook.current == 3 -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF3EA6FF) else Color(0xFF065FD4)
         LocalLook.current == 4 -> YouTubeRed
         MaterialTheme.colorScheme.background.luminance() < 0.5f -> Teal
@@ -42,6 +43,7 @@ val accent: Color
 /** the soft teal behind the open tab and the chosen section (--acc-soft) */
 val accentSoft: Color
     @Composable @ReadOnlyComposable get() = when {
+        LocalLook.current == LIMINAL -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) LiminalBlueDark.copy(alpha = 0.16f) else LiminalBlue.copy(alpha = 0.10f)
         LocalLook.current == 3 -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.07f)
         LocalLook.current == 4 -> YouTubeRed.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.2f else 0.12f)
         MaterialTheme.colorScheme.background.luminance() < 0.5f -> Teal.copy(alpha = 0.18f)
@@ -67,6 +69,58 @@ private val auroraLight by lazy { light.copy(
     outline = Color(0xFFE5E5E5), outlineVariant = Color(0xFFE5E5E5), secondaryContainer = Color(0x29065FD4),
     secondary = Color(0xFF065FD4),
 ) }
+
+// ---------------------------------------------------------------- Liminal 3.4 design system
+/** the one look of Liminal on phones (Phase 3.4): neutral greys, one blue from the logo, flat surfaces */
+const val LIMINAL = 5
+/** the logo's blue: "you are here", switches that are on, links */
+val LiminalBlue = Color(0xFF1D5BFF)
+/** the same blue lifted for dark pages, so it reads on near-black */
+val LiminalBlueDark = Color(0xFF5B8CFF)
+
+private val liminalLight by lazy { lightColorScheme(
+    primary = Color(0xFF111113), onPrimary = Color.White,
+    secondary = LiminalBlue, onSecondary = Color.White,
+    secondaryContainer = LiminalBlue.copy(alpha = 0.10f), onSecondaryContainer = Color(0xFF111113),
+    background = Color.White, onBackground = Color(0xFF111113),
+    surface = Color.White, onSurface = Color(0xFF111113),
+    surfaceVariant = Color(0xFFF1F1F3), onSurfaceVariant = Color(0xFF6B6B72),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F7F8),
+    surfaceContainer = Color(0xFFF1F1F3), surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFE4E4E8),
+    outline = Color(0xFFDCDCE0), outlineVariant = Color(0xFFE6E6EA), error = Color(0xFFD70015),
+) }
+private val liminalDark by lazy { darkColorScheme(
+    primary = Color(0xFFF2F2F4), onPrimary = Color(0xFF111113),
+    secondary = LiminalBlueDark, onSecondary = Color(0xFF0B0B0D),
+    secondaryContainer = LiminalBlueDark.copy(alpha = 0.16f), onSecondaryContainer = Color(0xFFF2F2F4),
+    background = Color(0xFF0B0B0D), onBackground = Color(0xFFF2F2F4),
+    surface = Color(0xFF0B0B0D), onSurface = Color(0xFFF2F2F4),
+    surfaceVariant = Color(0xFF1C1C1F), onSurfaceVariant = Color(0xFF9A9AA2),
+    surfaceContainerLowest = Color(0xFF0B0B0D), surfaceContainerLow = Color(0xFF121214),
+    surfaceContainer = Color(0xFF18181B), surfaceContainerHigh = Color(0xFF222225), surfaceContainerHighest = Color(0xFF2C2C30),
+    outline = Color(0xFF2E2E33), outlineVariant = Color(0xFF242428), error = Color(0xFFFF453A),
+) }
+
+/** Liminal type: bold only for page titles, semibold for names, no tight tracking */
+private fun liminalType(f: FontFamily?): Typography {
+    val d = Typography()
+    fun TextStyle.f() = if (f != null) copy(fontFamily = f) else this
+    return Typography(
+        displayLarge = d.displayLarge.f(), displayMedium = d.displayMedium.f(), displaySmall = d.displaySmall.f(),
+        headlineLarge = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp).f(),
+        headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp).f(),
+        headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp).f(),
+        titleLarge = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp).f(),
+        titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp).f(),
+        titleSmall = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp).f(),
+        bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp).f(),
+        bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp).f(),
+        bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp).f(),
+        labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium).f(),
+        labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp).f(),
+        labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 14.sp).f(),
+    )
+}
 
 /** the YouTube look's red: the colour of YouTube's logo, its progress bar and Subscribe */
 private val YouTubeRed = Color(0xFFFF0033)
@@ -173,11 +227,13 @@ object Motion {
 @Composable
 fun TubeTheme(mode: Int, wallpaper: ((Boolean) -> ColorScheme?)? = null, font: FontFamily? = null, look: Int = 0, night: Int = 2,
               corners: Int = 100, content: @Composable () -> Unit) {
-    (corners.coerceIn(0, 200) / 100f).let { if (Corners.k != it) Corners.k = it }
+    // Liminal: one corner size for everything (the old 12–24 dp become about 7–14 dp); the setting is ignored
+    (if (look == LIMINAL) 0.6f else corners.coerceIn(0, 200) / 100f).let { if (Corners.k != it) Corners.k = it }
     // 0 follow the system, 1 light, 2 dark, 3 black (pure black for AMOLED screens),
     // 4 the wallpaper's colours (Material You, Android 12+), light or dark with the system
     val darkOn = when (mode) { 1 -> false; 2, 3 -> true; else -> isSystemInDarkTheme() }
     val scheme = when {
+        look == LIMINAL -> if (darkOn) liminalDark else liminalLight
         mode == 3 -> black
         // following the system, its dark side can be the black one (#78)
         mode == 0 && darkOn && night == 3 -> black
@@ -187,7 +243,7 @@ fun TubeTheme(mode: Int, wallpaper: ((Boolean) -> ColorScheme?)? = null, font: F
         darkOn -> dark
         else -> light
     }
-    val typography = androidx.compose.runtime.remember(font) { type(font) }
+    val typography = androidx.compose.runtime.remember(font, look) { if (look == LIMINAL) liminalType(font) else type(font) }
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
         val shapes = androidx.compose.runtime.remember(Corners.k) { shapes() }
         MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes, content = content)
