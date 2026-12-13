@@ -46,7 +46,6 @@ import app.tubehaus.ui.AppState
 import app.tubehaus.ui.playerKey
 import app.tubehaus.ui.PerfCount
 import app.tubehaus.perf.Perf
-import app.tubehaus.perf.PerfProbe
 import app.tubehaus.ui.Energy
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -55,8 +54,6 @@ import platform.Foundation.NSProcessInfoPowerStateDidChangeNotification
 import platform.Foundation.NSProcessInfoThermalStateDidChangeNotification
 import platform.Foundation.lowPowerModeEnabled
 import platform.Foundation.thermalState
-import platform.UIKit.UIApplication
-import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIViewController
@@ -81,8 +78,7 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.store.flush()
         Perf.mark("background")
-        // the frame recorder has nothing to see in the background; the temperature log goes on while sound plays
-        Perf.stop()
+        Perf.background()
         // Phase 3.5: nothing playing, so the video's engine can go until the next video
         if (!platform.player.state.value.playing) Engine.trim(warning = false)
     }
@@ -104,16 +100,6 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     heat()
     for (name in listOf(NSProcessInfoThermalStateDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification))
         center.addObserverForName(name, null, NSOperationQueue.mainQueue) { _ -> heat() }
-    // test builds: a line of temperature, processor and battery every 20 s, whatever else is recorded
-    if (Perf.available) state.scope.launch {
-        while (true) {
-            kotlinx.coroutines.delay(20_000)
-            Perf.vital(PerfProbe.vitals() + " · " + (state.current::class.simpleName ?: "") +
-                (if (platform.player.state.value.playing) "+play" else "") +
-                (if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateBackground) " bg" else "") +
-                " " + Perf.Fix.signature())
-        }
-    }
     // Liminal (F-01, F-02, F-05): the built-in, pinned engine and patch only; nothing is fetched or
     // read from the Files folder, at start or when the app comes back
     TubePatch.load()
@@ -137,7 +123,7 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     }) {
         PerfCount("recompose root")
         // what is on screen, for the recorder's groups (test builds, while it records)
-        if (Perf.recording) {
+        if (Perf.recording || Perf.heating) {
             val now = state.current
             val full = state.fullscreen
             LaunchedEffect(now, full) {

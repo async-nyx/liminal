@@ -151,4 +151,14 @@ class StaticChecksTest {
         assertTrue("val dearrow: Boolean = false" in l, "DeArrow must be opt-in")
         assertTrue("val checkUpdates: Boolean = false" in l, "update checks must be opt-in")
     }
+
+    @Test fun theRecorderRunsOnlyWhenAskedForFromItsPanel() {
+        val root = java.io.File(System.getProperty("liminal.root"))
+        val sources = listOf("common/src", "common/ios", "ios/src").flatMap { java.io.File(root, it).walk().filter { f -> f.extension == "kt" }.toList() }
+        val starters = sources.filter { f -> f.readLines().any { Regex("\\bPerf\\.start(Heat)?\\(").containsMatchIn(it) } }.map { it.name }
+        kotlin.test.assertEquals(listOf("PerfPanel.kt"), starters)
+        val perf = java.io.File(root, "common/src/app/tubehaus/perf/Perf.kt").readText()
+        kotlin.test.assertTrue("if (!available || recording) return" in perf)
+        kotlin.test.assertTrue("if (!available || heating) return" in perf)
+    }
 }

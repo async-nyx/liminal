@@ -12,21 +12,22 @@ Mac with Instruments. Desktop, playground and simulator numbers are never used i
 - The data stays on the phone. Nothing is sent anywhere. **Copy** puts the summary on the clipboard, and
   **Export** saves a JSON file through the share sheet. Only you choose where that file goes.
 
-## What it measures
+## When it runs
 
-| Measure | How | Cost while recording |
+Nothing is measured until it is started from the panel, and stable builds (`LiminalDiagnostics = NO`) never
+start it. A static test keeps the panel the only caller.
+
+| Button | Measures | Ends |
 |---|---|---|
-| Frame time, hitches | A `CADisplayLink` on the main run loop. The time between two calls is the frame the user saw. A frame longer than 1.5× the budget (16.7 ms at 60 Hz) is a hitch. | One callback per frame |
-| Main-thread stalls | A background watchdog pings the main thread every 10 ms. No answer for 50 ms or more is a stall, labelled with the span the main thread was in. | One main-queue block per 10 ms |
-| CPU | `getrusage(RUSAGE_SELF)` once a second, as % of one core, all threads together | One call per second |
-| Memory | `task_vm_info.phys_footprint` once a second. This is the number iOS's memory limit (jetsam) uses. | One call per second |
-| Thermal, battery | `NSProcessInfo.thermalState` (0 nominal … 3 critical), `UIDevice.batteryLevel` | One read per second |
-| GC | Kotlin/Native `GC.lastGCInfo` once a second: the pause of the last collection | One read per second |
-| Spans | `Perf.span` around engine JavaScript, JSON parsing, the player tick and store saves. Each span records whether it ran on the main thread. | Two clock reads per span |
-| Counts | Recompositions of the root, lists, cards, the video box and the player controls. Also engine calls and polls, avatar fetches, and prefetches started by a press. | One map update each |
+| **Record** | Frame times and stalls (display link), CPU and memory every 2 s, memory by owner every 30 s, spans and counts | Stop, leaving the app, or 10 minutes |
+| **Heat test** | A temperature-log line every 20 s only | Stop or 30 minutes; goes on in the background while sound plays |
 
-Results are grouped by **screen + full screen + playing + switches**, for example
-`Home E+B+P-` or `Watch+play E-B+P-`. The same build can therefore compare "before" and "after".
+Each temperature-log line: thermal state, app CPU since the last line with the four busiest threads, memory,
+battery, screen. The log is written to disk every couple of minutes and on Stop. The summary also prints the
+recorder's own time.
+
+A frame of 50 ms or more counts as a stall, labelled with the longest main-thread span since the frame before.
+No thread polls the main thread.
 
 ## The switches (Perf.Fix)
 

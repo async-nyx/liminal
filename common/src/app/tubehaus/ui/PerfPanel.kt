@@ -53,12 +53,14 @@ internal fun PerfCount(name: String) {
 @Composable
 fun PerfPanel(app: AppState, close: () -> Unit) {
     var recording by remember { mutableStateOf(Perf.recording) }
+    var heating by remember { mutableStateOf(Perf.heating) }
     var tick by remember { mutableIntStateOf(0) }
     var engineThread by remember { mutableStateOf(Perf.Fix.engineThread) }
     var songBlur by remember { mutableStateOf(Perf.Fix.songBlur) }
     var parallel by remember { mutableStateOf(Perf.Fix.parallelRendering) }
     var playLane by remember { mutableStateOf(Perf.Fix.playLane) }
-    LaunchedEffect(recording) { while (recording) { delay(1000); tick++ } }
+    // the summary on screen is redrawn only while something records, and only every few seconds
+    LaunchedEffect(recording, heating) { while (recording || heating) { delay(3000); tick++; recording = Perf.recording; heating = Perf.heating } }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     CompactDialog(
         onDismissRequest = close,
@@ -66,16 +68,22 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    "Test build only. Measures this iPhone: frame times, main-thread stalls, CPU, memory, heat, GC. " +
-                        "Nothing leaves the phone unless you export it.",
+                    "Test build only. Nothing is measured until you start it. Record: frames, stalls, CPU, memory, 10 minutes at most, " +
+                        "ends when you leave the app. Heat test: temperature, CPU and battery every 20 s for 30 minutes, also with the " +
+                        "screen off while sound plays. Nothing leaves the phone unless you export it.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(8.dp))
                 Row {
                     OutlinedButton(onClick = {
                         if (Perf.recording) Perf.stop() else Perf.start()
-                        recording = Perf.recording
+                        recording = Perf.recording; heating = Perf.heating
                     }) { Text(if (recording) "Stop" else "Record") }
+                    Spacer(Modifier.padding(4.dp))
+                    OutlinedButton(onClick = {
+                        if (Perf.heating) Perf.stop() else Perf.startHeat()
+                        recording = Perf.recording; heating = Perf.heating
+                    }) { Text(if (heating) "Stop heat" else "Heat test") }
                     Spacer(Modifier.padding(4.dp))
                     OutlinedButton(onClick = { Perf.reset(); tick++ }) { Text("Clear") }
                 }

@@ -8,7 +8,7 @@ object PerfProbe {
     fun diagnosticsBuild(): Boolean = false
     fun isMain(): Boolean = false
     fun device(): String = "desktop"
-    fun start() {}
+    fun start(heatOnly: Boolean) {}
     fun stop() {}
     fun memory(): String = ""
 }

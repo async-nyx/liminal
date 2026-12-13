@@ -58,6 +58,9 @@ import platform.darwin.vm_region_submap_info_64
 import platform.darwin.vm_size_tVar
 import platform.posix.RUSAGE_SELF
 import platform.posix.getrusage
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationState
+import kotlinx.coroutines.withContext
 import platform.posix.rusage
 import platform.posix.uname
 import platform.posix.utsname
@@ -81,9 +84,8 @@ private class FrameTicker : NSObject() {
  *
  * - a CADisplayLink on the main run loop: the time between two of its calls is the frame time the user
  *   sees; a late call means the main thread (where Compose draws) was busy;
- * - a watchdog on a background thread that pings the main thread every 25 ms: no answer for 50 ms is a
- *   stall, noted with the Perf span the main thread was in;
- * - once a second: getrusage (CPU of every thread), task_vm_info.phys_footprint (the memory iOS counts
+ * - a frame 50 ms late counts as a stall (no thread polls for it);
+ * - every 2 s (every 20 s in a heat test): getrusage (CPU of every thread), task_vm_info.phys_footprint (the memory iOS counts
  *   against the app), the thermal state, the battery level, Kotlin/Native's last GC pause.
  */
 object PerfProbe {
@@ -102,14 +104,13 @@ object PerfProbe {
     private var ticker: FrameTicker? = null
     private var job: Job? = null
 
-    @Volatile private var pingAt = 0L
-    @Volatile private var ackAt = 0L
     @Volatile private var battery = -1.0
-    @Volatile private var wantBattery = true
 
-    fun start() {
+    /** [heatOnly]: no display link, a reading every 20 s; else frames, and a reading every 2 s */
+    fun start(heatOnly: Boolean) {
+        stop()
         onMain {
-            if (link == null) {
+            if (!heatOnly) {
                 val t = FrameTicker()
                 ticker = t
                 link = CADisplayLink.displayLinkWithTarget(t, NSSelectorFromString("tick:")).also {
@@ -118,7 +119,9 @@ object PerfProbe {
             }
             UIDevice.currentDevice.batteryMonitoringEnabled = true
         }
-        if (job == null) job = CoroutineScope(Dispatchers.Default).launch { watch() }
+        vitalAt = 0L
+        threadCpu = HashMap()
+        job = CoroutineScope(Dispatchers.Default).launch { watch(heatOnly) }
     }
 
     fun stop() {
@@ -133,65 +136,44 @@ object PerfProbe {
         if (NSThread.isMainThread) block() else dispatch_async(dispatch_get_main_queue()) { block() }
     }
 
-    private fun ping() {
-        pingAt = Perf.nanos()
-        dispatch_async(dispatch_get_main_queue()) {
-            ackAt = Perf.nanos()
-            if (wantBattery) {
-                wantBattery = false
-                battery = UIDevice.currentDevice.batteryLevel.toDouble()
-            }
-        }
-    }
-
-    private suspend fun watch() {
-        var stalled = false
-        val during = HashMap<String, Int>()
+    private suspend fun watch(heatOnly: Boolean) {
+        val every = if (heatOnly) 20 else 2
         var lastCpu = cpuMicros()
         var lastWall = Perf.nanos()
-        var nextSample = lastWall + 1_000_000_000L
         var lastEpoch = gc()?.first ?: -1L
-        ackAt = 0L; pingAt = 0L
+        val until = lastWall + (if (heatOnly) 30 else 10) * 60_000_000_000L
         var seconds = 0
-        val until = Perf.nanos() + 600_000_000_000L
         while (currentCoroutineContext().isActive) {
-            delay(25)
+            delay(every * 1000L)
+            seconds += every
             val now = Perf.nanos()
-            // left on, it would cost battery for nothing
-            if (now > until) { Perf.note("recording stopped by itself after 10 min"); Perf.stop(); break }
-            val p = pingAt
-            val a = ackAt
-            if (a >= p) {
-                if (stalled) {
-                    Perf.stall((a - p) / 1_000_000.0, during.maxByOrNull { it.value }?.key)
-                    stalled = false
-                    during.clear()
-                }
-                ping()
-            } else if (now - p > 50_000_000L) {
-                stalled = true
-                val inSpan = Perf.mainSpan ?: "(no span)"
-                during[inSpan] = (during[inSpan] ?: 0) + 1
-            }
-            if (now >= nextSample) {
-                val cpu = cpuMicros()
-                val pct = (cpu - lastCpu) * 100.0 / ((now - lastWall) / 1000.0).coerceAtLeast(1.0)
-                lastCpu = cpu; lastWall = now
-                val pauses = ArrayList<Double>()
-                gc()?.let { (epoch, pause) ->
-                    if (epoch != lastEpoch) {
-                        if (lastEpoch >= 0) {
-                            pauses += pause
-                            repeat((epoch - lastEpoch - 1).toInt().coerceIn(0, 50)) { Perf.count("gc not seen") }
-                        }
-                        lastEpoch = epoch
+            val cpu = cpuMicros()
+            val pct = (cpu - lastCpu) * 100.0 / ((now - lastWall) / 1000.0).coerceAtLeast(1.0)
+            lastCpu = cpu; lastWall = now
+            val pauses = ArrayList<Double>()
+            gc()?.let { (epoch, pause) ->
+                if (epoch != lastEpoch) {
+                    if (lastEpoch >= 0) {
+                        pauses += pause
+                        repeat((epoch - lastEpoch - 1).toInt().coerceIn(0, 50)) { Perf.count("gc not seen") }
                     }
+                    lastEpoch = epoch
                 }
-                Perf.sample(pct, footprintMb(), NSProcessInfo.processInfo.thermalState.value.toInt(), battery, pauses)
-                wantBattery = true
-                if (++seconds % 10 == 1) Perf.memorySample(footprintMb(), memory())
-                nextSample = now + 1_000_000_000L
             }
+            // UIKit is asked on the main thread
+            val line = if (seconds % 20 == 0) withContext(Dispatchers.Main) {
+                battery = UIDevice.currentDevice.batteryLevel.toDouble()
+                vitals() + " · " + Perf.screen + (if (Perf.playing) "+play" else "") +
+                    (if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateBackground) " bg" else "")
+            } else null
+            if (!heatOnly) {
+                Perf.sample(pct, footprintMb(), NSProcessInfo.processInfo.thermalState.value.toInt(), battery, pauses, every)
+                if (seconds % 30 == every) Perf.memorySample(footprintMb(), memory())
+            }
+            line?.let { Perf.vital(it) }
+            Perf.cost(Perf.nanos() - now)
+            // left on, it would cost battery for nothing
+            if (now > until) { Perf.note("recording stopped by itself"); Perf.stop(); break }
         }
     }
 

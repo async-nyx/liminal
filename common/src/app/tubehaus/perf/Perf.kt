@@ -35,6 +35,8 @@ object Perf {
     @Volatile var available = false
         private set
     @Volatile var recording = false
+    /** a heat test is on: the temperature log alone, no frame recording */
+    @Volatile var heating = false
         private set
 
     /** what is on screen (AppState.current), and whether a video plays: set by the app while recording */
@@ -82,7 +84,6 @@ object Perf {
         runCatching {
             if (FileSystem.SYSTEM.exists(log)) {
                 vitals.addAll(FileSystem.SYSTEM.read(log) { readUtf8() }.lines().takeLast(150))
-                vitals.addLast("— app started again —")
             }
         }
         runCatching {
@@ -111,39 +112,75 @@ object Perf {
 
     private fun b(v: Boolean) = if (v) "1" else "0"
 
+    // Nothing is measured until one of these is asked for from the panel; both end by themselves (PerfProbe).
+
+    /** frame times and stalls, with CPU and memory; ends after 10 minutes or when the app leaves the screen */
     fun start() {
         if (!available || recording) return
+        stop()
         lock.run { if (startedAt == 0L) startedAt = nanos() }
         device = PerfProbe.device()
         recording = true
-        PerfProbe.start()
+        PerfProbe.start(heatOnly = false)
         mark("recording on " + Fix.signature())
     }
 
+    /** the temperature log alone, a reading every 20 s for 30 minutes, also while sound plays in the background */
+    fun startHeat() {
+        if (!available || heating) return
+        stop()
+        lock.run { if (startedAt == 0L) startedAt = nanos() }
+        device = PerfProbe.device()
+        heating = true
+        PerfProbe.start(heatOnly = true)
+        vital("— heat test started " + Fix.signature() + " —")
+    }
+
     fun stop() {
-        if (!recording) return
+        if (!recording && !heating) return
         mark("recording off")
         recording = false
+        heating = false
         PerfProbe.stop()
+        flushVitals()
+    }
+
+    /** the app left the screen: a frame recording has nothing left to see, a heat test goes on */
+    fun background() {
+        if (recording) stop() else flushVitals()
     }
 
     fun reset() = lock.run {
-        groups.clear(); spans.clear(); counters.clear(); events.clear(); opens.clear(); worst.clear(); notes.clear(); startedAt = if (recording) nanos() else 0L
+        groups.clear(); spans.clear(); counters.clear(); events.clear(); opens.clear(); worst.clear(); notes.clear(); vitals.clear(); costNs = 0L; unsaved = 1
+        startedAt = if (recording || heating) nanos() else 0L
     }
 
     // ---------------------------------------------------------------- the temperature log
 
     private val vitals = ArrayDeque<String>()
     private var vitalsFile: Path? = null
+    private var unsaved = 0
+    /** time the recorder itself has spent, so its own weight shows in what it reports */
+    private var costNs = 0L
 
-    /** one line every 20 s of a test build, kept across starts so a hot spell can be read afterwards */
+    fun cost(ns: Long) { lock.run { costNs += ns } }
+
+    /** one reading of the temperature log; written out every couple of minutes and when recording ends */
     fun vital(line: String) {
-        if (!available) return
+        if (!recording && !heating) return
         lock.run {
             vitals.addLast("${(nanos() / 1_000_000_000L)}s $line")
             while (vitals.size > 180) vitals.removeFirst()
-            vitalsFile?.let { f -> runCatching { FileSystem.SYSTEM.write(f) { writeUtf8(vitals.joinToString("\n")) } } }
+            unsaved++
         }
+        if (unsaved >= 6) flushVitals()
+    }
+
+    fun flushVitals() {
+        if (unsaved == 0) return
+        val f = vitalsFile ?: return
+        val text = lock.run { unsaved = 0; vitals.joinToString("\n") }
+        runCatching { FileSystem.SYSTEM.write(f) { writeUtf8(text) } }
     }
 
     // ---------------------------------------------------------------- what is recorded
@@ -246,6 +283,11 @@ object Perf {
     /** one frame of the display link: [ms] since the last one, [budgetMs] the screen's frame time */
     fun frame(ms: Double, budgetMs: Double) {
         if (!recording || ms <= 0.0) return
+        val t0 = nanos()
+        // a frame 50 ms late is the main thread held: noted with the longest work it did since the one before
+        val held = longest
+        longest = null; longestUs = 0L
+        if (ms >= 50.0) stall(ms, held)
         lock.run {
             // the first frame after a tap: how long the app took to answer it on screen
             opens.lastOrNull()?.takeIf { "frame" !in it.steps }?.let { it.steps["frame"] = (nanos() - it.at) / 1_000_000L }
@@ -260,10 +302,14 @@ object Perf {
             }
             if (ms >= 50.0) {
                 g.long++
-                event(buildJsonObject { put("t", t()); put("frame", r1(ms)); put("tag", tag()); mainSpan?.let { put("in", it) } })
+                event(buildJsonObject { put("t", t()); put("frame", r1(ms)); put("tag", tag()); held?.let { put("in", it) } })
             }
+            costNs += nanos() - t0
         }
     }
+
+    private var longest: String? = null
+    private var longestUs = 0L
 
     /** the main thread didn't answer for [ms]; [during]: the span it was in most of that time */
     fun stall(ms: Double, during: String?) {
@@ -278,12 +324,12 @@ object Perf {
         }
     }
 
-    /** once a second: [cpu] % of one core (all threads), [memMb] phys_footprint, [thermal] 0 nominal .. 3 critical */
-    fun sample(cpu: Double, memMb: Double, thermal: Int, battery: Double, gcPausesMs: List<Double>) {
+    /** every [seconds] of a recording: [cpu] % of one core (all threads), [memMb] phys_footprint, [thermal] 0 nominal .. 3 critical */
+    fun sample(cpu: Double, memMb: Double, thermal: Int, battery: Double, gcPausesMs: List<Double>, seconds: Int) {
         if (!recording) return
         lock.run {
             val g = group()
-            g.seconds++; g.cpuSum += cpu; if (cpu > g.cpuMax) g.cpuMax = cpu
+            g.seconds += seconds; g.cpuSum += cpu * seconds; if (cpu > g.cpuMax) g.cpuMax = cpu
             g.memSum += memMb; if (memMb > g.memMax) g.memMax = memMb
             if (thermal > g.thermalMax) g.thermalMax = thermal
             for (p in gcPausesMs) { g.gcPauses++; g.gcPauseSum += p; if (p > g.gcPauseMax) g.gcPauseMax = p }
@@ -318,6 +364,7 @@ object Perf {
         val s = spans.getOrPut(name) { SpanStat() }
         s.n++; s.totalUs += us; if (us > s.maxUs) s.maxUs = us
         if (main) {
+            if (us > longestUs) { longestUs = us; longest = name }
             s.mainN++; s.mainUs += us; if (us > s.mainMaxUs) s.mainMaxUs = us
             if (us > 16_667) {
                 s.mainOver16++
@@ -389,6 +436,7 @@ object Perf {
             if (g.peak.isNotEmpty()) sb.append("  at peak: ").append(g.peak).append('\n')
         }
         if (memory.isNotEmpty()) sb.append("\nmemory now: ").append(memory).append('\n')
+        if (costNs > 0 && t() > 0) sb.append("\nthe recorder's own time: ").append(r1(costNs / 1_000_000.0)).append(" ms in ").append(r1(t())).append(" s\n")
         if (vitals.isNotEmpty()) {
             sb.append("\ntemperature log (every 20 s, newest last):\n")
             vitals.toList().takeLast(30).forEach { sb.append("  ").append(it).append('\n') }
