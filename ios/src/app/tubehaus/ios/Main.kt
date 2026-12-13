@@ -112,7 +112,8 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
         // outside full screen the app stays clear of the status bar and the home indicator;
         // the strip behind them takes the theme's background
         val dark = when (settings.dark) { 1 -> false; 2, 3 -> true; else -> isSystemInDarkTheme() }
-        val edge = when { settings.dark == 3 -> Color.Black; dark -> Color(0xFF0F0F0F); else -> Color.White }
+        // Liminal 3.4: the page's own colours (ui/Theme.kt), so the strips don't show as bands
+        val edge = if (dark) Color(0xFF17161C) else Color(0xFFFBFAF7)
         // an iPad's keyboard reaches Compose only through what has the focus, and a touch focuses nothing:
         // the app holds the focus itself whenever nothing else (a search field) does
         val keys = remember { FocusRequester() }
