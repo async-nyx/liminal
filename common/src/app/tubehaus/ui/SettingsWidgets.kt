@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.border
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.shadow
@@ -120,13 +120,13 @@ internal fun Choice(title: String, value: String, options: List<Pair<String, Str
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Box {
-            val box = Round(12.dp)
+            val box = Round(13.dp)
             Row(
-                Modifier.height(40.dp).widthIn(min = if (phone) 0.dp else 180.dp, max = if (phone) 170.dp else 260.dp).clip(box)
-                    .background(c.surfaceContainerHigh).border(1.dp, c.outline, box).padding(start = 14.dp, end = 10.dp),
+                Modifier.heightIn(min = 32.dp).widthIn(min = if (phone) 0.dp else 180.dp, max = if (phone) 170.dp else 260.dp).clip(box)
+                    .background(c.onSurface.copy(alpha = 0.06f)).padding(start = 12.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = !phone))
+                Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = !phone))
                 Icon(Sym.KeyboardArrowDown.outline, null, Modifier.padding(start = 6.dp).size(18.dp), tint = c.onSurfaceVariant)
             }
             menu()
@@ -150,21 +150,25 @@ internal fun Seg(title: String, sel: String, options: List<Pair<String, String>>
     // Liminal 3.4: flat rows keep the choice beside the name (two or three short options fit)
     val phone = (LocalCompact.current || maxWidth < 560.dp) && !flat
     val groove: @Composable (Modifier) -> Unit = { m ->
-        Row(m.height(IntrinsicSize.Min).clip(Round(14.dp)).background(c.onSurface.copy(alpha = 0.07f)).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            for ((k, label) in options) {
+        Row(m.height(IntrinsicSize.Min).clip(Round(15.dp)).background(c.onSurface.copy(alpha = 0.06f)).padding(2.dp)) {
+            options.forEachIndexed { i, (k, label) ->
                 val on = k == sel
-                val seg = Round(10.dp)
-                val bg by animateColorAsState(if (!on) Color.Transparent else if (dark) Color.White.copy(alpha = 0.13f) else c.surfaceContainerHigh, tween(Motion.SHORT))
+                val seg = Round(12.dp)
+                val bg by animateColorAsState(if (!on) Color.Transparent else if (dark) Color.White.copy(alpha = 0.16f) else Color.White,
+                    tween(if (Access.reduceMotion) 0 else Motion.SHORT))
+                // the hairline before a piece, hidden beside the chosen one
+                if (i > 0) Box(Modifier.width(1.dp).height(14.dp).align(Alignment.CenterVertically)
+                    .background(c.onSurface.copy(alpha = if (on || options[i - 1].first == sel) 0f else 0.12f)))
                 Box(
-                    (if (phone) Modifier.weight(1f) else Modifier).fillMaxHeight().heightIn(min = 34.dp)
-                        .then(if (on && !dark && !flat) Modifier.shadow(2.dp, seg) else Modifier)
+                    (if (phone) Modifier.weight(1f) else Modifier).fillMaxHeight().heightIn(min = 26.dp)
+                        .then(if (on && !dark) Modifier.shadow(1.dp, seg) else Modifier)
                         .tvClickable(seg, sink = 0.96f) { pick(k) }.clip(seg).background(bg)
-                        .padding(horizontal = if (phone) 4.dp else 14.dp, vertical = 6.dp),
+                        .padding(horizontal = if (phone) 4.dp else 11.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, fontSize = if (phone) 12.sp else 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) c.onSurface else c.onSurfaceVariant)
+                    Text(label, fontSize = if (phone) 12.sp else 13.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurface)
                 }
             }
         }
@@ -205,7 +209,7 @@ internal fun Note(text: String) {
 internal fun AppSwitch(on: Boolean, set: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = MaterialTheme.colorScheme
     val tv = LocalPlatform.current.tv
-    Switch(on, set, modifier, thumbContent = {}, enabled = enabled, colors = if (tv) SwitchDefaults.colors(
+    Switch(on, set, modifier.scale(0.84f), thumbContent = {}, enabled = enabled, colors = if (tv) SwitchDefaults.colors(
         uncheckedThumbColor = c.onSurfaceVariant, uncheckedBorderColor = c.onSurfaceVariant, uncheckedTrackColor = c.surfaceVariant,
     ) else SwitchDefaults.colors(
         checkedThumbColor = Color.White, checkedTrackColor = accent, checkedBorderColor = Color.Transparent,
