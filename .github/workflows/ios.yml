@@ -46,7 +46,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Security regression tests
-        run: ./gradlew :verify:test --stacktrace
+        run: ./gradlew --dependency-verification strict :verify:test --stacktrace
 
   ipa:
     needs: verify
@@ -72,10 +72,14 @@ jobs:
         run: |
           echo "f0e1b3a0777da8b8758d9d4861bee54240cd99c65b3aa47e7457c283e81a68ca  ios/engine/engine.js" | shasum -a 256 -c
           echo "a98e480b9108a9d673e2de0c20a61f45b30c3f7a4c67fc11abc28da3140b4292  ios/patch/patch.js" | shasum -a 256 -c
+      # every library and compiler Gradle fetches must match gradle/verification-metadata.xml; a miss
+      # stops the run here, before the long link. Never turned down to lenient or off.
+      - name: Dependency verification (strict), then compile
+        run: ./gradlew --dependency-verification strict :ios:compileKotlinIosArm64 --stacktrace
       - name: Kotlin → LiminalKit.framework
         run: |
           set -o pipefail
-          ./gradlew :ios:linkReleaseFrameworkIosArm64 -Pliminal.profilePhases=true -Pkotlin.native.binary.gc=${{ inputs.concurrent_gc && 'cms' || 'pmcs' }} --stacktrace 2>&1 | tee link.log
+          ./gradlew --dependency-verification strict :ios:linkReleaseFrameworkIosArm64 -Pliminal.profilePhases=true -Pkotlin.native.binary.gc=${{ inputs.concurrent_gc && 'cms' || 'pmcs' }} --stacktrace 2>&1 | tee link.log
           mkdir -p ios/build/kit && cp -R ios/build/bin/iosArm64/releaseFramework/LiminalKit.framework ios/build/kit/
       - name: XcodeGen 2.49.1 (pinned by SHA-256)
         run: |
@@ -152,7 +156,7 @@ jobs:
           cd out && zip -qrX Liminal.ipa Payload && unzip -l Liminal.ipa | tail -3
           shasum -a 256 Liminal.ipa | tee Liminal.ipa.sha256
           cp ../link.log . || true
-          echo "gc=${{ inputs.concurrent_gc && 'cms' || 'pmcs' }} diagnostics=${{ inputs.diagnostics }} commit=$GITHUB_SHA" > build-config.txt
+          echo "gc=${{ inputs.concurrent_gc && 'cms' || 'pmcs' }} diagnostics=${{ inputs.diagnostics }} dependency-verification=strict commit=$GITHUB_SHA" > build-config.txt
           cp ../required-reason-symbols.txt ../entitlements.txt ../bundle-files.sha256 ../app-Info.plist ../binary-hosts.txt . || true
           du -h Liminal.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -191,7 +195,7 @@ jobs:
           restore-keys: konan-${{ runner.os }}-
       - name: Kotlin → LiminalKit.framework (simulator)
         run: |
-          ./gradlew :ios:linkDebugFrameworkIosSimulatorArm64 --stacktrace
+          ./gradlew --dependency-verification strict :ios:linkDebugFrameworkIosSimulatorArm64 --stacktrace
           mkdir -p ios/build/kit && cp -R ios/build/bin/iosSimulatorArm64/debugFramework/LiminalKit.framework ios/build/kit/
       - name: XcodeGen 2.49.1 (pinned by SHA-256)
         run: |

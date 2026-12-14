@@ -202,7 +202,12 @@ class StaticChecksTest {
         assertTrue(Regex("""<trusted-key id="[0-9A-F]+"\s*/>""").find(m) == null)
         assertTrue(Regex("""group="\.\*"""").find(m) == null)
         assertTrue(java.io.File(root, "gradle/verification-keyring.keys").isFile)
-        val scripts = read(".github/workflows/ios.yml") + read("gradle.properties")
-        assertTrue("dependency-verification" !in scripts && "dependency.verification" !in scripts, "not switched off or softened")
+        // CI may only say "strict", and says it on every Gradle run
+        val ci = read(".github/workflows/ios.yml")
+        val runs = ci.lines().filter { "./gradlew " in it }
+        assertTrue(runs.isNotEmpty() && runs.all { "./gradlew --dependency-verification strict " in it }, "every Gradle run is strict")
+        val rest = (ci + read("gradle.properties"))
+            .replace("--dependency-verification strict ", "").replace("dependency-verification=strict ", "")
+        assertTrue("dependency-verification" !in rest && "dependency.verification" !in rest, "not switched off or softened")
     }
 }
