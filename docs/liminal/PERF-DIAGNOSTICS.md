@@ -46,6 +46,13 @@ access log and offline download speed. Frames are grouped apart while a video is
 while the sheet between the page and the mini player moves (`+sheet`). WebKit's and the media server's
 memory are other processes and are not in these figures.
 
+| **A** Sound only with the screen off (3.5) | The sound's own HLS list is played | The video's list at 480p, as before |
+
+Also in 3.5: the temperature log ends each line with the app's **wakeups** since it started (by interrupt
+/ of the package from idle: compare two lines); notes for **seek** time, the **sound only** swap and the
+bytes AVPlayer fetched; a **rebuffer** count; and, in the exported file, **MetricKit**'s own payloads
+(empty until iOS has collected a day).
+
 The switches are saved in the app's data folder (`perf-flags.txt`) and only exist in test builds.
 
 ## Test script (iPhone 14)

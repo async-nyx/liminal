@@ -136,6 +136,12 @@ Looked at and left as it is:
 - Footprint: the 3.4 recording shows 647 MB already on the first Home page, before any video. It is a
   baseline, not a build-up; what holds it needs the "memory by owner" lines from a 3.5 build.
 
+## Round 4: the whole brief, task by task (not yet built)
+
+The state of all twenty tasks, with code and tests, is in `PHASE-3.5-TASKS.md`. It supersedes the
+"left as it is" notes of round 3: the hidden web view is now let go, downloads are taken up again,
+and the sound alone plays with the screen off.
+
 ## Open
 
 - Measure on the iPhone: opening timeline, scroll, mini player, memory by owner, GC.
