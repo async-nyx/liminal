@@ -133,7 +133,8 @@ class Playback(private val app: AppState) {
     var shuffle by mutableStateOf(false)
         private set
     /** the queue comes from a radio and grows by itself near its end */
-    private var radio = false
+    var radio = false
+        private set
     /** "Watch video" in music: this song with its picture */
     var withVideo by mutableStateOf(false)
     /** with [withVideo]: the song's own music video, when YouTube Music pairs one with it */
@@ -369,6 +370,12 @@ class Playback(private val app: AppState) {
         holdNext = true
     }
     private var holdNext = false
+
+    /** the song queue left when iOS ended the app, at its song and place, waiting for Play */
+    fun restoreSongs(list: List<app.tubehaus.engine.Song>, at: Int, startSec: Long, radio: Boolean) {
+        playSongs(list, at, radio = radio, startSec = startSec)
+        holdNext = true
+    }
 
     private fun openVideo(v: Video, newQueue: List<Video>, startSec: Long?, asSong: Boolean, title: String? = null, before: List<Video> = emptyList()) {
         holdNext = false
