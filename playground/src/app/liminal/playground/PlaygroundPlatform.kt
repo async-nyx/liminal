@@ -31,6 +31,8 @@ class PlaygroundPlatform(dir: Path) : Platform {
     override val dataDir: Path = dir / "data"
     override val cacheDir: Path = dir / "cache"
     override val touch = true
+    /** the "Reduce motion" button, as iOS's accessibility switch */
+    override var reduceMotion = false
     override val canPip = true
     override val player = FakePlayer()
     override fun share(title: String, url: String) = false

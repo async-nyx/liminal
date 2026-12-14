@@ -119,6 +119,14 @@ fun main() = application {
     }
 }
 
+/** the app's opening once more, as at a cold start; [still] as with iOS's Reduce Motion on */
+private fun replayOpening(state: AppState, still: Boolean) {
+    (state.platform as PlaygroundPlatform).reduceMotion = still
+    state.store.settings.update { it.copy(noIntro = false) }
+    app.tubehaus.ui.introDone = false
+    app.tubehaus.ui.introRun.value++
+}
+
 @Composable
 private fun Controls(state: AppState) {
     Column(Modifier.width(200.dp).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -130,6 +138,9 @@ private fun Controls(state: AppState) {
         OutlinedButton(onClick = { TabTest.run(state) }) { Text("Tab test", color = Color.White, fontSize = 12.sp) }
         OutlinedButton(onClick = { state.onMemoryPressure() }) { Text("Memory warning", color = Color.White, fontSize = 12.sp) }
         if (TabTest.report.isNotEmpty()) Text(TabTest.report, color = Color(0xFFDADCE0), fontSize = 11.sp, lineHeight = 15.sp)
+        Text("Opening", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        OutlinedButton(onClick = { replayOpening(state, still = false) }) { Text("Replay", color = Color.White) }
+        OutlinedButton(onClick = { replayOpening(state, still = true) }) { Text("Reduce motion", color = Color.White, fontSize = 12.sp) }
         Text("Theme", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 1) } }) { Text("Light", color = Color.White) }
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 2) } }) { Text("Dark", color = Color.White) }

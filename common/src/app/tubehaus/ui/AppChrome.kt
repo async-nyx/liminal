@@ -1,23 +1,31 @@
 package app.tubehaus.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.math.roundToInt
 import app.tubehaus.engine.YouTube
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -48,107 +56,96 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The TubeHaus mark (web/y/icon.svg): a teal house with an arched door and a play triangle in it */
-@Composable
-fun HouseMark(modifier: Modifier = Modifier) {
-    // Liminal: the Liminal mark (a rounded play triangle in blue, as the app icon) in place of TubeHaus's house;
-    // the name of this function stays so its callers don't change
-    // Liminal 3.4: one solid colour, the accent (no gradient)
-    val tint = if (LocalLook.current == LIMINAL) accent else Color(0xFF1D5BFF)
-    Canvas(modifier) {
-        // the mark spans x 120..420, y 96..416 of a 512 grid
-        val s = minOf(size.width / 300f, size.height / 320f)
-        withTransform({
-            translate((size.width - 300f * s) / 2f, (size.height - 320f * s) / 2f)
-            scale(s, s, pivot = Offset.Zero)
-            translate(-120f, -96f)
-        }) {
-            val tri = Path().apply { moveTo(170f, 146f); lineTo(170f, 366f); lineTo(370f, 256f); close() }
-            drawPath(
-                tri,
-                tint,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 84f, join = androidx.compose.ui.graphics.StrokeJoin.Round),
-            )
-        }
-    }
+/** the official mark (LogoArt.kt), decoded once, the first time it is drawn */
+@OptIn(ExperimentalEncodingApi::class)
+private val logoArt: ImageBitmap by lazy {
+    org.jetbrains.skia.Image.makeFromEncoded(Base64.decode(LOGO_PNG.joinToString(""))).toComposeImageBitmap()
 }
 
-/** shown once per start of the app (not again when the language or the TV look rebuilds the page) */
-private var introDone = false
+/** [logoArt] as large as fits, in the middle */
+private fun DrawScope.drawLogo() {
+    val k = minOf(size.width / LOGO_WIDTH, size.height / LOGO_HEIGHT)
+    val w = (LOGO_WIDTH * k).roundToInt()
+    val h = (LOGO_HEIGHT * k).roundToInt()
+    drawImage(
+        logoArt, dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+        dstSize = IntSize(w, h), filterQuality = FilterQuality.Medium,
+    )
+}
+
+/** The Liminal mark, the app icon's folded triangle. The name is upstream's (its house), so callers don't change */
+@Composable
+fun HouseMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) { drawLogo() }
+}
+
+/** shown once per start of the app: not again on the way back from the background or when the page is rebuilt */
+internal var introDone = false
+
+/** the Playground's "Replay opening" raises it, with [introDone] back to false */
+internal val introRun = mutableStateOf(0)
 
 /**
- * The opening, like a film studio's: the house drops in big in the middle with a glow behind it, then
- * moves aside as the name slides out from behind it letter by letter, holds a beat, and the whole mark
- * rushes toward you and fades into the page (already loading underneath). About a second and a half.
+ * The opening, under a second: the mark's ribbon draws itself around the fold, the name settles under it,
+ * and both fade into the page, which is already loading underneath. With Reduce Motion (and on a weak TV
+ * stick) nothing moves: the still mark, then the fade.
  */
 @Composable
 internal fun OpeningIntro(app: AppState) {
-    // Settings → Display → Opening animation, off: the page at once (it is ready under the animation anyway)
+    key(introRun.value) { Opening(app) }
+}
+
+@Composable
+private fun Opening(app: AppState) {
+    // Settings → Display → Opening animation, off: the page at once
     if (introDone || app.store.settings.value.noIntro) return
-    val word = "Liminal"
-    val mark = remember { Animatable(0f) }
-    val slide = remember { Animatable(0f) }
-    val letters = remember { List(word.length) { Animatable(0f) } }
-    val glow = remember { Animatable(0f) }
-    val zoom = remember { Animatable(0f) }
+    val still = app.platform.reduceMotion || app.platform.weak
+    // milliseconds into the opening; read while drawing only, so nothing recomposes as it runs
+    val t = remember { Animatable(0f) }
     var gone by remember { mutableStateOf(false) }
-    var wordW by remember { mutableStateOf(0f) }
     LaunchedEffect(Unit) {
-        if (app.platform.weak) {
-            // a small TV stick: everything at once and a short fade
-            mark.snapTo(1f); slide.snapTo(1f); letters.forEach { it.snapTo(1f) }
-            delay(400); zoom.animateTo(1f, tween(250))
-        } else {
-            launch { glow.animateTo(1f, tween(700, easing = Motion.out)) }
-            mark.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 260f))
-            // the house steps aside while the letters come out from behind it, one after another
-            launch { slide.animateTo(1f, tween(520, easing = Motion.emphasizedIn)) }
-            letters.forEachIndexed { i, a ->
-                launch { delay(i * 45L); a.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
-            }
-            delay(word.length * 45L + 520)
-            zoom.animateTo(1f, tween(480, easing = androidx.compose.animation.core.CubicBezierEasing(0.55f, 0f, 0.9f, 0.4f)))
-        }
+        if (still) t.snapTo(INTRO_HOLD - 350f)
+        t.animateTo(INTRO_HOLD + INTRO_FADE, tween((INTRO_HOLD + INTRO_FADE - t.value).toInt(), easing = LinearEasing))
         introDone = true
         gone = true
     }
     if (gone) return
     val c = MaterialTheme.colorScheme
-    val accent = Color(0xFF2FD3B8)
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - ((t.value - INTRO_HOLD) / INTRO_FADE).coerceIn(0f, 1f) }.background(c.background)
             // nothing under it takes a tap while it shows
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center,
     ) {
-        // the soft light behind the mark, swelling as it lands
-        Box(Modifier.size(320.dp).graphicsLayer { val k = 0.5f + 0.7f * glow.value + 2.5f * zoom.value; scaleX = k; scaleY = k; alpha = glow.value * 0.55f }
-            .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent))))
-        Row(
-            Modifier.graphicsLayer {
-                // centred on the house alone at first, on the whole name once it is out; then the rush forward
-                translationX = (1f - slide.value) * wordW / 2
-                val k = 1f + 5f * zoom.value * zoom.value
-                scaleX = k; scaleY = k
-            },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HouseMark(Modifier.zIndex(1f).size(width = 64.dp, height = 54.dp).graphicsLayer {
-                val k = 2.2f - 1.2f * mark.value; scaleX = k; scaleY = k; alpha = mark.value.coerceIn(0f, 1f)
-            })
-            Row(Modifier.padding(start = 12.dp).onSizeChanged { wordW = it.width.toFloat() }) {
-                word.forEachIndexed { i, ch ->
-                    val a = letters[i]
-                    Text(ch.toString(), Modifier.graphicsLayer {
-                        alpha = a.value.coerceIn(0f, 1f)
-                        // each letter slides out from the house's side
-                        translationX = -(i + 1) * 18.dp.toPx() * (1f - a.value)
-                    }, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-1.4).sp, color = c.onBackground)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(width = 80.dp, height = 88.dp)) {
+                val drawn = if (still) 1f else FastOutSlowInEasing.transform((t.value / 460f).coerceIn(0f, 1f))
+                if (drawn >= 1f) drawLogo() else if (drawn > 0f) {
+                    // a sweep around the triangle's own centre, from its top left corner: along the ribbon
+                    val centre = Offset(size.width / 3f, size.height / 2f)
+                    val wedge = Path().apply {
+                        moveTo(centre.x, centre.y)
+                        arcTo(Rect(centre, size.width * 2f), -135f, 360f * drawn, false)
+                        close()
+                    }
+                    clipPath(wedge) { drawLogo() }
                 }
             }
+            Text(
+                "Liminal",
+                Modifier.padding(top = 18.dp).graphicsLayer {
+                    val k = if (still) 1f else LinearOutSlowInEasing.transform(((t.value - 240f) / 360f).coerceIn(0f, 1f))
+                    alpha = k
+                    translationY = 8.dp.toPx() * (1f - k)
+                },
+                fontWeight = FontWeight.SemiBold, fontSize = 30.sp, letterSpacing = (-0.5).sp, color = c.onBackground,
+            )
         }
     }
 }
+
+private const val INTRO_HOLD = 720f
+private const val INTRO_FADE = 220f
 
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
@@ -158,7 +155,7 @@ fun Logo(modifier: Modifier = Modifier) {
         if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(Round(6.5.dp)).background(Color(0xFF14283F)), contentAlignment = Alignment.Center) {
             HouseMark(Modifier.fillMaxSize().padding(4.dp))
         }
-        else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
+        else HouseMark(Modifier.size(width = 23.dp, height = 25.dp))
         Spacer(Modifier.width(6.dp))
         if (LocalLook.current == LIMINAL) Text("Liminal", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, letterSpacing = (-0.3).sp)
         else Text("Liminal", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)

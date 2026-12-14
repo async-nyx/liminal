@@ -20060,7 +20060,7 @@ private val IT by lazy { mapOf(
     "Previous restarts the chapter after" to "Precedente riavvia il capitolo dopo",
     "Search playlists" to "Cerca playlist",
     "Summarize this video in a few short points, each with its time." to "Riassumi il video in pochi punti e indica il minuto e il secondo di ciascuno.",
-    "The Liminal logo for about two seconds when the app opens" to "Mostra il logo di Liminal per circa due secondi all’apertura dell’app",
+    "The Liminal logo, briefly, when the app opens" to "Mostra brevemente il logo di Liminal all’apertura dell’app",
     "What are the key moments? List them with their times." to "Quali sono i momenti salienti? Elencali con i rispettivi riferimenti temporali.",
     "This file is a list of videos, not subscriptions" to "Questo file contiene un elenco di video anziché di iscrizioni",
 ) }

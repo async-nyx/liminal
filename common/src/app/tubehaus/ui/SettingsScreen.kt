@@ -544,7 +544,7 @@ private fun SettingsRows(
         }
         // the logo's opening animation covers the page, already loaded, for about two seconds
         r.row("display", tr("Opening animation") + " intro logo animation start splash") {
-            Toggle(tr("Opening animation"), tr("The Liminal logo for about two seconds when the app opens"), !s.noIntro) { b -> set { it.copy(noIntro = !b) } }
+            Toggle(tr("Opening animation"), tr("The Liminal logo, briefly, when the app opens"), !s.noIntro) { b -> set { it.copy(noIntro = !b) } }
         }
         // ------------------------------------------------------------------ language
         r.row("language", tr("Language") + " language") {
@@ -1039,10 +1039,13 @@ private fun SettingsRows(
         if (LiminalProject.updatesConfigured)
             r.row("about", tr("What's new") + " changelog") { SItem(tr("What's new"), tr("What changed in the last versions")) { app.showWhatsNew() } }
         r.row("about", "Liminal version") {
+            Column {
+            HouseMark(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(width = 51.dp, height = 56.dp))
             SItem("Liminal $VERSION",
                 if (RecSync.on(s)) tr("It talks to YouTube directly, with no tracking. Your library and recommendations are shared only with your own Liminal server, and Home is still worked out on this device.")
                 else tr("Everything happens on this device: it talks to YouTube directly, with no Liminal server, no account and no tracking. Your library and recommendations never leave it.")) {
                 licenses = true
+            }
             }
         }
         r.row("about", tr("Licenses and source") + " license licence gpl open source credits attribution notices") {

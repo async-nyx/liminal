@@ -102,7 +102,7 @@ very hot (P0); the in-app logo is wrong.
 | Bottom bar | 53 dp (was 48), 4 dp lower, 90 % opaque | Desktop screenshot |
 | AI video filter | The existing AiSList filter under its own heading; off by default | NOT TESTED |
 | Heat | See below | NOT TESTED |
-| Logo and opening animation | Waiting for the choice of the official mark | — |
+| Logo and opening animation | The user chose the app icon's folded triangle. Home, Welcome, About and the opening draw that artwork (white made transparent). Opening: under a second, still with Reduce Motion, once per process. The web app keeps its own logo | Desktop frames looked at; iOS compiles; waiting for the user's approval in the Playground; NOT TESTED on device |
 
 ### Heat and energy
 
@@ -114,7 +114,7 @@ the per-thread line of the heat test shows its thread.
 
 ### Not done
 
-Splash animation and logo; the 650-690 MB footprint; offline download speed; restoring the screen after iOS ends
+The 650-690 MB footprint; offline download speed; restoring the screen after iOS ends
 the app; battery and temperature over 1-2 hours; diagnostics off against on in the same conditions.
 
 ## Open
