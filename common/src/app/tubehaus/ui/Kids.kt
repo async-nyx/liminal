@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -146,8 +145,8 @@ fun KidsSetupDialog(app: AppState, close: () -> Unit) {
                 }
                 Text(tr("Daily limit"), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (m in listOf(0, 30, 60, 90, 120)) FilterChip(minutes == m, { minutes = m },
-                        { Text(if (m == 0) tr("No limit") else minutesText(m.toLong())) })
+                    for (m in listOf(0, 30, 60, 90, 120)) Chip(minutes == m, onClick = { minutes = m },
+                        label = if (m == 0) tr("No limit") else minutesText(m.toLong()))
                 }
                 OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, singleLine = true, label = { Text(tr("PIN (4 to 8 digits)")) },
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))

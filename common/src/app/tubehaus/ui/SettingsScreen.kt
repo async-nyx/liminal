@@ -465,22 +465,13 @@ private fun SettingsRows(
                 // Android 12+: Material You, the colours of the wallpaper
                 listOfNotNull(("4" to tr("Wallpaper colours")).takeIf { app.platform.wallpaperColors(false) != null })
             if (app.platform.tv) r.row("display", tr("Theme") + " dark light black") { Seg(tr("Theme"), "${s.dark}", themes) { c -> set { it.copy(dark = c.toInt()) } } }
-            // Liminal 3.4: Light or Dark only. An older "follow the system" or "black" shows as what it looks like now
+            // Liminal: follow the system, light or dark. An older "black" shows as dark, which is what it looks like
             else r.row("display", tr("Theme") + " dark light black") {
-                val sys = androidx.compose.foundation.isSystemInDarkTheme()
-                val now = when (s.dark) { 1 -> "1"; 2, 3 -> "2"; else -> if (sys) "2" else "1" }
-                Seg(tr("Theme"), now, listOf("1" to tr("Light"), "2" to tr("Dark"))) { c -> set { it.copy(dark = c.toInt()) } }
+                val now = when (s.dark) { 1 -> "1"; 2, 3 -> "2"; else -> "0" }
+                Seg(tr("Theme"), now, listOf("0" to tr("System"), "1" to tr("Light"), "2" to tr("Dark"))) { c -> set { it.copy(dark = c.toInt()) } }
             }
-            if (s.dark == 0) r.row("display", tr("When it's dark") + " night dark black amoled") {
+            if (s.dark == 0 && app.platform.tv) r.row("display", tr("When it's dark") + " night dark black amoled") {
                 Seg(tr("When it's dark"), "${s.nightTheme}", listOf("2" to tr("Dark"), "3" to tr("Black (AMOLED)"))) { c -> set { it.copy(nightTheme = c.toInt()) } }
-            }
-            if (!app.platform.tv) r.row("display", tr("Design") + " look style layout cards") {
-                Seg(tr("Design"), "${when (s.look) { 0 -> 0; 4 -> 4; else -> 3 }}", listOf("3" to tr("Liminal 1.5"), "0" to tr("Classic"), "4" to "YouTube")) { c -> set { it.copy(look = c.toInt()) } }
-            }
-            if (!app.platform.tv) r.row("display", tr("Corners") + " round rounded square shape radius") {
-                val steps = listOf("0" to tr("Square"), "50" to tr("Less round"), "100" to tr("Normal"), "150" to tr("Rounder"), "200" to tr("Round"))
-                val now = steps.minBy { kotlin.math.abs(it.first.toInt() - s.corners) }.first
-                Seg(tr("Corners"), now, steps) { c -> set { it.copy(corners = c.toInt()) } }
             }
             if (app.platform.touch && !app.platform.tv) r.row("display", tr("Compact list") + " small rows grid cards density") {
                 Toggle(tr("Compact list"), tr("Videos as small rows, the picture beside the title, so more fit on the screen"), s.compactList) { b -> set { it.copy(compactList = b) } }
@@ -523,9 +514,6 @@ private fun SettingsRows(
                 listOf("next" to tr("Up next"), "comments" to tr("Comments"))) { c -> set { it.copy(sideTab = c) } }
         }
         // the video playing, in the list beside (or under) it: framed in running neon light, or just tinted
-        r.row("display", tr("Neon frame") + tr("Lights running round the video playing, in its list") + " neon glow frame playing list up next") {
-            Toggle(tr("Neon frame"), tr("Lights running round the video playing, in its list"), !s.noNeon) { b -> set { it.copy(noNeon = !b) } }
-        }
         // things some people would rather not see (#57)
         r.row("display", tr("Music tab") + " music tabs") {
             Toggle(tr("Music tab"), tr("Music in the tabs"), !s.hideMusicTab) { b -> set { it.copy(hideMusicTab = !b) } }

@@ -67,8 +67,12 @@ fun mockPlayer(state: AppState, m: PlayerMock) {
             pb.error = null
             pb.poke("stream", app.tubehaus.engine.Stream(
                 v.id, v.title, v.author, v.channelId, v.lengthSec, v.views, "", emptyList(), false, null,
-                listOf(app.tubehaus.engine.Format(22, "", "video/mp4", "avc1", width = 1920, height = 1080)),
-                emptyList(), emptyList(), Long.MAX_VALUE, "playground",
+                listOf(
+                    app.tubehaus.engine.Format(22, "", "video/mp4", "avc1", width = 1920, height = 1080),
+                    app.tubehaus.engine.Format(248, "", "video/webm", "vp9", width = 1920, height = 1080),
+                ),
+                listOf(app.tubehaus.engine.Format(140, "", "audio/mp4", "mp4a.40.2")),
+                listOf(app.tubehaus.engine.Caption("en", "English", "", false)), Long.MAX_VALUE, "playground",
             ))
             pb.poke("loading", false)
             player.pretend(v.id, v.lengthSec * 1000L, 754_000, playing = m != PlayerMock.Paused)
@@ -144,6 +148,10 @@ private fun Controls(state: AppState) {
         Text("Theme", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 1) } }) { Text("Light", color = Color.White) }
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 2) } }) { Text("Dark", color = Color.White) }
+        OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 0) } }) { Text("System", color = Color.White) }
+        // as iOS's larger text (Dynamic Type) would draw the app
+        Text("Text size", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        for (k in listOf(1f, 1.25f)) OutlinedButton(onClick = { state.store.settings.update { it.copy(textScale = k) } }) { Text("${(k * 100).toInt()}%", color = Color.White) }
         Text("Offline: ${Offline.requests} requests answered locally", color = Color(0xFF9AA0A6), fontSize = 11.sp, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 12.dp))
     }

@@ -188,7 +188,7 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
  * deepens to the top, a hairline edge), which settles in when it is chosen rather than being there already.
  */
 @Composable
-private fun LiminalTopChip(selected: Boolean, label: String, onClick: () -> Unit) {
+internal fun LiminalTopChip(selected: Boolean, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val on = androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(if (selected) 220 else 120, easing = Motion.out), label = "chip")
     val a = accent
@@ -198,7 +198,7 @@ private fun LiminalTopChip(selected: Boolean, label: String, onClick: () -> Unit
         // no focus ring: a tapped chip kept the keyboard's focus and drew a dark 3 dp ring round its card
         Modifier.height(34.dp).graphicsLayer { val p = if (down.value) 0.95f else 1f; scaleX = p; scaleY = p }
             .focusProperties { canFocus = false }
-            .clickable(touch, indication = null, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick).semantics { this.selected = selected }
+            .clickable(touch, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick).semantics { this.selected = selected }
             .drawBehind {
                 val k = on.value
                 if (k > 0.01f) {
@@ -220,7 +220,7 @@ private fun LiminalTopChip(selected: Boolean, label: String, onClick: () -> Unit
     ) {
         Text(label, fontSize = 15.sp, maxLines = 1, letterSpacing = (-0.1).sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) c.onSurface else c.onSurfaceVariant)
+            color = (if (selected) c.onSurface else c.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
 

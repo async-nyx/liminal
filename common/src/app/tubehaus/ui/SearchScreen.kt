@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import app.tubehaus.rec.Learn
 import androidx.compose.material3.MaterialTheme
@@ -133,7 +134,12 @@ fun SearchScreen(app: AppState, initial: String) {
             IconButton(onClick = { app.back() }) { Icon(Sym.ArrowBack.fill, tr("Back")) }
             // a round, filled field (Material 3's search bar), not a boxed outline
             SearchField(text, { text = it; if (it.isEmpty()) runCatching { focus.requestFocus() } }, tr("Search YouTube"),
-                Modifier.weight(1f).padding(end = 8.dp).focusRequester(focus), onSearch = { submit(text) })
+                Modifier.weight(1f).padding(end = 8.dp).focusRequester(focus), onSearch = { submit(text) },
+                trailing = if (app.platform.touch && !app.platform.tv) ({
+                    IconButton(onClick = { app.toast(tr("Voice search isn't available yet. Use the microphone on the keyboard.")) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Sym.Mic.outline, tr("Voice search"), Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }) else null)
         }
     }
 
@@ -279,7 +285,7 @@ private fun SearchFilters(o: SearchOptions, set: (SearchOptions) -> Unit, r: Sea
             fun group(title: String, options: List<Pair<Int, String>>, now: Int, pick: (Int) -> Unit) {
                 Text(tr(title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((v, label) in options) FilterChip(now == v, onClick = { pick(v) }, label = { Text(tr(label)) })
+                    for ((v, label) in options) Chip(now == v, onClick = { pick(v) }, label = tr(label))
                 }
             }
             group("Upload date", listOf(0 to "Any time", 1 to "Last hour", 2 to "Today", 3 to "This week", 4 to "This month", 5 to "This year"), o.date) { set(o.copy(date = it)) }

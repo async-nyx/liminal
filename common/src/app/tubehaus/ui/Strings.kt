@@ -14179,6 +14179,10 @@ private val UK by lazy { mapOf(
 
 // Tiếng Việt (Vietnamese)
 private val VI by lazy { mapOf(
+    "Modes" to "Chế độ",
+    "Other" to "Khác",
+    "Voice search" to "Tìm bằng giọng nói",
+    "Voice search isn't available yet. Use the microphone on the keyboard." to "Chưa hỗ trợ tìm bằng giọng nói. Bạn dùng micro trên bàn phím nhé.",
     // Liminal 3.4
     "Add to my playlist" to "Thêm vào danh sách phát",
     "Remove from my playlist" to "Xóa khỏi danh sách phát",

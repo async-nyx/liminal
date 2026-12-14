@@ -112,12 +112,10 @@ fun SoundDialog(app: AppState, close: () -> Unit) {
                 Switchy(tr("Loudness matching"), tr("Uses the loudness YouTube gives for each video: loud videos and songs are turned down so everything plays at a similar level"), s.soundNorm, can) { b -> set { it.copy(soundNorm = b) } }
                 Switchy(tr("Equalizer"), "", s.eqOn, can) { b -> set { it.copy(eqOn = b) } }
                 FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((k, v) in SOUND_PRESETS) androidx.compose.material3.FilterChip(
-                        selected = s.eqOn && preset == k, enabled = can,
-                        onClick = { set { it.copy(eqOn = true, eqGains = v) } },
-                        label = { Text(tr(presetName(k))) },
+                    for ((k, v) in SOUND_PRESETS) Chip(
+                        s.eqOn && preset == k, onClick = { set { it.copy(eqOn = true, eqGains = v) } }, label = tr(presetName(k)), enabled = can,
                     )
-                    if (preset == "custom") androidx.compose.material3.FilterChip(selected = s.eqOn, onClick = { set { it.copy(eqOn = true) } }, label = { Text(tr("Custom")) }, enabled = can)
+                    if (preset == "custom") Chip(s.eqOn, onClick = { set { it.copy(eqOn = true) } }, label = tr("Custom"), enabled = can)
                 }
                 SOUND_BANDS.forEachIndexed { i, hz ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

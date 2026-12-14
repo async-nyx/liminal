@@ -57,10 +57,6 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
             SheetGroup(app) {
             SheetRow(Sym.HighQuality.outline, tr("Quality"), (if (st.height > 0) "${st.height}p" else autoLabel(app)) + codecName(codec).let { if (it.isEmpty()) "" else " · $it" }) { page = "q" }
             if (families.size > 1) SheetRow(Sym.Tune.outline, tr("Video codec"), codecName(codec).ifEmpty { tr("Auto") }) { page = "k" }
-            if (YouTube.methods.isNotEmpty()) {
-                SheetRow(Sym.Tune.outline, tr("Playback method"), methodName(app.store.settings.state.collectAsState().value.playMethod) +
-                    (pb.stream?.client?.let { c -> if (app.store.settings.value.playMethod.isEmpty() && c.isNotEmpty()) " · " + methodName(c) else "" } ?: "")) { page = "m" }
-            }
             if (st.audioTracks.size > 1) {
                 SheetRow(Sym.VolumeUp.outline, tr("Audio track"), st.audioTracks.firstOrNull { it.first == st.audioTrack }?.second ?: "") { page = "a" }
             }
@@ -78,13 +74,7 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
             SheetHeader(tr("Playback"))
             SheetGroup(app) {
             SheetRow(Sym.Speed.outline, tr("Speed"), if (st.speed == 1f) tr("Normal") else "${st.speed}x") { page = "s" }
-            if (app.fullscreen && !pb.music) SheetRow(Sym.Fullscreen.outline, tr("Fit to screen"), fitName(pb)) { page = "f" }
-            if (app.fullscreen && app.platform.touch) SheetRow(Sym.Lock.outline, tr("Lock screen"), "") { pb.locked = true; dismiss(); app.toast(tr("Screen locked")) }
-            // darker than the system lets go, or black as if off, while the sound plays on (for listening in bed, on a TV)
-            if (!pb.music) SheetRow(Sym.BrightnessMedium.fill, tr("Dim screen"), if (pb.dim > 0f) "${(pb.dim * 100).toInt()}%" else tr("Off")) { page = "d" }
             SheetRow(Sym.Replay.outline, tr("Loop video"), tr(if (pb.loop) "On" else "Off")) { pb.loopVideo(!pb.loop); dismiss() }
-            // the sound alone: the picture isn't loaded at all (#240)
-            if (!pb.music && pb.stream?.audio?.isNotEmpty() == true) SheetRow(Sym.Music.outline, tr("Audio only"), tr(if (pb.soundOnly) "On" else "Off")) { pb.setAudioOnly(!pb.soundOnly); dismiss() }
             SheetRow(Sym.SwapVert.outline, tr("A-B repeat"), when {
                 pb.abB > 0 -> durationMs(pb.abA) + "–" + durationMs(pb.abB)
                 pb.abA >= 0 -> "A " + durationMs(pb.abA)
@@ -96,6 +86,22 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
                 pb.sleepAt > 0 -> tr("{n} min left").replace("{n}", "${((pb.sleepAt - Sys.nowMs()) / 60_000 + 1)}")
                 else -> tr("Off")
             }) { page = "t" }
+            }
+            SheetHeader(tr("Modes"))
+            SheetGroup(app) {
+            // the sound alone: the picture isn't loaded at all (#240)
+            if (!pb.music && pb.stream?.audio?.isNotEmpty() == true) SheetRow(Sym.Music.outline, tr("Audio only"), tr(if (pb.soundOnly) "On" else "Off")) { pb.setAudioOnly(!pb.soundOnly); dismiss() }
+            // darker than the system lets go, or black as if off, while the sound plays on (for listening in bed, on a TV)
+            if (!pb.music) SheetRow(Sym.BrightnessMedium.fill, tr("Dim screen"), if (pb.dim > 0f) "${(pb.dim * 100).toInt()}%" else tr("Off")) { page = "d" }
+            if (app.fullscreen && !pb.music) SheetRow(Sym.Fullscreen.outline, tr("Fit to screen"), fitName(pb)) { page = "f" }
+            if (app.fullscreen && app.platform.touch) SheetRow(Sym.Lock.outline, tr("Lock screen"), "") { pb.locked = true; dismiss(); app.toast(tr("Screen locked")) }
+            }
+            SheetHeader(tr("Other"))
+            SheetGroup(app) {
+            if (YouTube.methods.isNotEmpty()) {
+                SheetRow(Sym.Tune.outline, tr("Playback method"), methodName(app.store.settings.state.collectAsState().value.playMethod) +
+                    (pb.stream?.client?.let { c -> if (app.store.settings.value.playMethod.isEmpty() && c.isNotEmpty()) " · " + methodName(c) else "" } ?: "")) { page = "m" }
+            }
             if (player.canSound) {
                 val ss = app.store.settings.state.collectAsState().value
                 SheetRow(Sym.Tune.outline, tr("Sound & equalizer"), when {
@@ -104,9 +110,6 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
                     else -> tr("Off")
                 }) { pb.soundOpen = true; dismiss() }
             }
-            }
-            SheetHeader(tr("More"))
-            SheetGroup(app) {
             SheetRow(Sym.Bolt.outline, tr("Stats for nerds"), "") { page = "n" }
             }
             Spacer(Modifier.height(8.dp))
@@ -264,7 +267,9 @@ private fun setCodec(app: AppState, c: String) {
 /** a small heading in the accent colour between the groups of the sheet */
 @Composable
 private fun SheetHeader(t: String) {
-    if (LocalSegmented.current || LocalCompact.current) SectionLabel(t, Modifier.padding(start = 0.dp))
+    if (LocalPlatform.current.touch && !LocalPlatform.current.tv) Text(t, Modifier.padding(start = 28.dp, top = 14.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    else if (LocalSegmented.current || LocalCompact.current) SectionLabel(t, Modifier.padding(start = 0.dp))
     else Text(t, Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -274,7 +279,8 @@ private val LocalSegmented = androidx.compose.runtime.compositionLocalOf { false
 @Composable
 private fun SheetGroup(app: AppState, content: @Composable () -> Unit) {
     if (!app.platform.touch || app.platform.tv) { content(); return }
-    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(Round(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(Round(20.dp)).background(MaterialTheme.colorScheme.outlineVariant),
+        verticalArrangement = Arrangement.spacedBy(0.5.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides true) { content() }
     }
 }
@@ -289,10 +295,10 @@ private fun SheetLine(onClick: () -> Unit, content: @Composable androidx.compose
     val seg = LocalSegmented.current
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (focused) cs.surface else androidx.compose.material3.LocalContentColor.current) {
         Row(
-            Modifier.fillMaxWidth().then(if (seg) Modifier.clip(Round(6.dp)) else Modifier.padding(horizontal = 8.dp).clip(Round(12.dp)))
+            Modifier.fillMaxWidth().then(if (seg) Modifier else Modifier.padding(horizontal = 8.dp).clip(Round(12.dp)))
                 .background(if (focused) cs.onSurface else if (seg) cs.surfaceContainerHigh else Color.Transparent)
                 .clickable(src, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = if (seg) 11.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(focused) }
     }
@@ -304,7 +310,7 @@ private fun SheetRow(icon: ImageVector, label: String, value: String, onClick: (
         Icon(icon, null, tint = if (LocalSegmented.current && !focused) accent else androidx.compose.material3.LocalContentColor.current)
         // the label keeps its width; the value sits at the end or, when both don't fit, goes under it
         // (a long audio track name squeezed the label, #70; the computer's narrow menu cut it to "Qual")
-        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f).padding(start = 20.dp), horizontalArrangement = APART,
+        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f).padding(start = 14.dp), horizontalArrangement = APART,
             itemVerticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (value.isNotEmpty()) Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis,

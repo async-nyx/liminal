@@ -162,7 +162,12 @@ fun Modifier.tvClickable(shape: Shape = Round(12.dp), onLongClick: (() -> Unit)?
  * dark, black on light), the others a quiet grey. Home, Subscriptions' groups, search, comments.
  */
 @Composable
-fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, enabled: Boolean = true) {
+    // Liminal: every chip with words is Home's (one height, padding and chosen look everywhere)
+    if (LocalLook.current == LIMINAL && !LocalPlatform.current.tv && label.isNotEmpty()) {
+        LiminalTopChip(selected, label, enabled, onClick)
+        return
+    }
     val c = MaterialTheme.colorScheme
     // YouTube's chips: rounded rectangles (a TV keeps the pills, easier to see from the sofa)
     val tvChip = LocalPlatform.current.tv
@@ -175,7 +180,7 @@ fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.c
     val fg = if (liminal) (if (selected) c.onSecondaryContainer else c.onSurface)
         else animateColorAsState(if (selected) c.surface else c.onSurface, tween(Motion.SHORT)).value
     Row(
-        Modifier.height(if (tvChip) 36.dp else 32.dp).tvClickable(shape, sink = 0.94f, onClick = onClick).semantics { this.selected = selected }.clip(shape).background(bg)
+        Modifier.height(if (tvChip) 36.dp else 32.dp).tvClickable(shape, sink = 0.94f, onClick = { if (enabled) onClick() }).semantics { this.selected = selected }.clip(shape).background(bg)
             .padding(horizontal = if (icon != null && label.isEmpty()) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -334,7 +333,7 @@ fun TopicPicker(app: AppState, editing: Boolean = false, done: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in app.rec.topics) {
                     val on = t in picked
-                    FilterChip(on, onClick = { if (on) picked.remove(t) else picked.add(t) }, label = { Text(tr(t)) })
+                    Chip(on, onClick = { if (on) picked.remove(t) else picked.add(t) }, label = tr(t))
                 }
             }
             Button(

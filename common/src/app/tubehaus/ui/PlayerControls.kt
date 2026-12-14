@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.heightIn
 import app.tubehaus.engine.YouTube
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -744,7 +745,11 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     if (touch && settings) {
         // opened all the way and scrolling: a phone held sideways has room for only a few rows
         ModalBottomSheet(onDismissRequest = { settings = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { SettingsPages(app) { settings = false } }
+            // about two thirds of the screen with the sheet's handle (sideways, nearly all of its little height); a drag down closes it
+            val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+            val tall = with(androidx.compose.ui.platform.LocalDensity.current) { window.height.toDp() }
+            Column(Modifier.fillMaxWidth().heightIn(max = tall * if (window.width > window.height) 0.85f else 0.62f)
+                .verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { SettingsPages(app) { settings = false } }
         }
     }
 }
