@@ -150,3 +150,28 @@ and the sound alone plays with the screen off.
 - Offline download speed: AVAssetDownloadURLSession schedules the transfer; measured first.
 - Restoring the screen and scroll position after iOS ends the app in the background.
 - Battery and temperature over 1-2 hours.
+
+## Vòng 5: hoàn thiện trước IPA tổng hợp
+
+Thay đổi hiệu năng: resume download từ gói dở; chuyển audio-only ít gián đoạn hơn; đường lùi khi PiP không mở; một vòng lặp còn sót khi tạm dừng. Chi tiết ở `PHASE-3.5-TASKS.md` (07, 09, 18, 19).
+
+### Security và privacy: kiểm tra hồi quy phần thay đổi sau bản đã push
+
+Không làm lại audit Phase 3.0–3.2. Phạm vi: các commit sau bản đang ở repo công khai.
+
+| Hạng mục | Kết quả |
+|---|---|
+| Bí mật trong mọi commit sẽ push | gitleaks: không thấy rò rỉ |
+| Dữ liệu cá nhân (email, IP LAN, đường dẫn máy) | Không thấy; mọi commit dùng email noreply |
+| Microphone và Speech | Chỉ mở khi đang nghe, đóng khi rời trang hoặc xuống nền; nhận dạng trên máy khi iOS hỗ trợ, nếu không thì gửi Apple (đã ghi trong câu xin quyền) |
+| Khôi phục trạng thái | **Đã sửa:** có thể hiện trang tìm kiếm và video của người trước cho hồ sơ được chọn sau; vẫn ghi khi tắt lịch sử |
+| JS bridge, `engine.js`, `patch.js` | Không đổi; test ghim hash và `BridgePolicy` đạt |
+| SABR WebView | Thêm `release()`: gỡ message handler; tạo lại vẫn gắn navigation guard. Chưa chạy trên máy |
+| Keychain | Không đổi; file khôi phục không chứa settings hay secret |
+| Dependencies | Không thêm thư viện vào app |
+
+Còn mở: Gradle `verification-metadata.xml` vẫn chưa có (hoãn từ 3.1, phải tạo trên macOS). Gói tải dở và danh sách đang tải nằm trong bộ nhớ app, có trong bản sao lưu thiết bị.
+
+### Thời gian build CI
+
+Lần build gần nhất: job IPA 40 phút, trong đó link release Kotlin/Native 37 phút (LTO, object files, tối ưu module, devirtualization). Cache `~/.konan` và Gradle đã bật. Cách rút ngắn đáng kể duy nhất là giảm tối ưu, làm số đo hiệu năng trên máy mất ý nghĩa, nên **không đổi workflow**. Tiết kiệm bằng cách gộp thay đổi vào một lần build.

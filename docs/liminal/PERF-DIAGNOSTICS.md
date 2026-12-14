@@ -53,6 +53,9 @@ Also in 3.5: the temperature log ends each line with the app's **wakeups** since
 bytes AVPlayer fetched; a **rebuffer** count; and, in the exported file, **MetricKit**'s own payloads
 (empty until iOS has collected a day).
 
+Also noted: **heard again after** (the silence at a change to or from sound only), **no small window** (PiP was
+expected and none opened), and a download **going on from the part saved** or that part being **refused**.
+
 The switches are saved in the app's data folder (`perf-flags.txt`) and only exist in test builds.
 
 ## Test script (iPhone 14)

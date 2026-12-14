@@ -74,7 +74,8 @@ Tốc độ, nhiệt, pin, RAM không được tính là VERIFIED nếu chỉ đ
 - **Giải pháp:** phát riêng playlist âm thanh trong HLS master, chuẩn bị xong mới đổi, giữ đúng vị trí; không có hoặc lỗi thì dùng 480p. Quay lại app thì trả video đúng chất lượng đã chọn. Không áp dụng cho live, video offline, AirPlay, SABR.
 - **Code:** `AudioRendition.kt`, `IosPlayer.kt`, công tắc **A** trong diagnostics.
 - **Test:** `AudioRenditionTest` (4). Trên máy: ghi chú `sound only: in place after … ms`, độ hụt tiếng, `fetched … KB`.
-- **Rủi ro:** lúc đổi có thể hụt tiếng ngắn; chưa đo được.
+- **Chuyển đổi (vòng 5):** rời app thì chờ 4 giây mới đổi nguồn (liếc nhanh sang app khác không bị đổi); đổi nguồn seek chính xác nên không lặp đoạn; vẫn một player. Bật PiP (mặc định bật) mà 1,5 giây không có cửa sổ PiP (thường là khi khoá máy) thì chuyển sang chỉ nghe.
+- **Rủi ro:** vẫn có thể hụt tiếng ngắn lúc đổi và lúc quay lại video; việc iOS có mở PiP khi khoá máy hay không chưa kiểm chứng trên máy. Đọc: `sound only: heard again after … ms`, `back to video: heard again after … ms`, `no small window: sound alone`.
 
 ## 08. Nghe nền
 - **Hiện trạng:** video kế tiếp mất giới hạn 480p; nút AirPlay poll mỗi giây.
@@ -83,6 +84,7 @@ Tốc độ, nhiệt, pin, RAM không được tính là VERIFIED nếu chỉ đ
 - **Test:** static test `aNewItemOnTheiPhoneKeepsTheSoundOnlyLimit`. Trên máy: Heat test 30 phút, khoá màn hình.
 
 ## 09. Zero-idle
+- **Rà toàn app (vòng 5):** vòng lặp còn lại đều chỉ chạy khi phần giao diện của nó đang hiện, khi đang phát, hoặc khi đã cấu hình server. Đã sửa thêm: hẹn giờ "hết chương" hỏi vị trí 2,5 lần/giây kể cả lúc dừng. Micro tìm bằng giọng nói được đóng khi xuống nền.
 - **Hiện trạng:** tạm dừng vẫn đọc player mỗi giây; chuông, auto-save, smart download, kiểm tra cập nhật, đồng bộ server có timer riêng.
 - **Giải pháp:** player dừng hẳn khi không gì tự đổi (đổi rate, play, seek, hiện hình thì đọc lại); timer định kỳ chỉ chạy khi app ở trên màn hình và không tiết kiệm pin; không có server hay kênh cập nhật thì không hẹn giờ.
 - **Code:** `PlaybackPolicy.tickMs`, `IosPlayer.kt`, `Energy.whileHere`, `Activity.kt`, `AutoSave.kt`, `Premium.kt`, `App.kt`, `ServerSync.kt`.
@@ -134,17 +136,17 @@ Tốc độ, nhiệt, pin, RAM không được tính là VERIFIED nếu chỉ đ
 
 ## 18. Resume download
 - **Hiện trạng:** mở lại app là huỷ hết tải dở.
-- **Giải pháp:** lưu danh sách đang tải; task iOS còn giữ thì tiếp tục, mất thì tải lại (tối đa 3 lần); vuốt tắt app không bị coi là người dùng huỷ.
-- **Giới hạn:** tải lại là từ đầu, không nối tiếp file dở.
+- **Giải pháp:** lưu danh sách đang tải; task iOS còn giữ thì tiếp tục. Mất task (vuốt tắt app, mất mạng) thì giữ gói `.movpkg` dở và tải tiếp từ gói đó khi địa chỉ YouTube còn hạn; iOS từ chối gói dở thì xoá và tải lại từ đầu (tối đa 3 lần mở app).
+- **Giới hạn:** không tải tiếp được khi địa chỉ đã hết hạn (vài giờ), khi dùng danh sách tự dựng (HlsBridge) hoặc server cần header đăng nhập. Cách tải tiếp của Apple từ gói dở chưa có tài liệu chắc chắn: **phải nghiệm thu trên iPhone**.
 - **Code:** `DownloadResume.kt`, `OfflineIos.kt`, `Main.kt`.
-- **Test:** `DownloadResumeTest` (3). Trên máy: bắt đầu tải, vuốt tắt app, mở lại.
+- **Test:** `DownloadResumeTest` (5). Trên máy: tải một video dài, đợi khoảng 40%, vuốt tắt app, mở lại và xem thanh tiến độ ở mục Tải xuống chạy tiếp từ gần 40% hay từ 0%.
 
 ## 19. Khôi phục trạng thái
 - **Hiện trạng:** iOS đóng app thì quay về Home.
-- **Giải pháp:** lưu khi xuống nền: tab và các trang, vị trí cuộn, video hoặc hàng đợi nhạc cùng tiến độ. Mở lại trong 24 giờ: về đúng chỗ, media ở trạng thái tạm dừng.
+- **Giải pháp:** lưu khi xuống nền: tab và các trang, vị trí cuộn, video hoặc hàng đợi nhạc cùng tiến độ. Mở lại trong 24 giờ: về đúng chỗ, media ở trạng thái tạm dừng. Không khôi phục khi app hỏi "ai đang xem" (nhiều hồ sơ); đang tắt lịch sử hoặc ẩn danh thì không ghi trang tìm kiếm và video.
 - **Giới hạn:** feed Home được tải mới nên vị trí cuộn chỉ gần đúng; vài trang (Stats, Album, Artist…) không khôi phục.
 - **Code:** `RestoreCodec.kt`, `Restore.kt`, `Lists.kt`, `Playback.kt`, `Main.kt`.
-- **Test:** `RestoreCodecTest` (3); `gradlew :playground:restoreTest` lưu rồi mở lại trong một app state mới (7 kiểm tra). Test này bắt được lỗi không ghi được file khi thư mục dữ liệu chưa có; đã sửa. Trên máy còn phải xem: iOS đóng app rồi mở lại.
+- **Test:** `RestoreCodecTest` (3); `gradlew :playground:restoreTest` lưu rồi mở lại trong một app state mới (11 kiểm tra). Test này bắt được lỗi không ghi được file khi thư mục dữ liệu chưa có; đã sửa. Trên máy còn phải xem: iOS đóng app rồi mở lại.
 
 ## 20. Chi phí và độ phủ diagnostics
 - **Hiện trạng:** recorder chỉ chạy khi bấm, tự dừng, in ra thời gian của chính nó.
