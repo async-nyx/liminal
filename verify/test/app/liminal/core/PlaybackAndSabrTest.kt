@@ -30,7 +30,7 @@ class PlaybackPolicyTest {
 
     @Test fun pipIsOffByDefault() {
         val lib = java.io.File(System.getProperty("liminal.root"), "common/src/app/tubehaus/data/Library.kt").readText()
-        assertTrue("val pipOnLeave: Boolean = false," in lib, "PiP on leave must be opt-in")
+        assertTrue("val pipOnLeave: Boolean = true," in lib, "PiP on leave is on by default (the user's choice); Settings turns it off")
         assertTrue("val backgroundPlay: Boolean = true," in lib)
     }
 

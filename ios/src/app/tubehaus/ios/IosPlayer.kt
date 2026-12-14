@@ -223,7 +223,7 @@ class IosPlayer : VideoPlayer {
 
     // Liminal (S-01): background play without picture in picture, and audio interruptions
 
-    /** Settings → Background play, and Picture in picture when leaving the app (off by default) */
+    /** Settings → Background play, and Picture in picture when leaving the app (on by default) */
     private var backgroundPlay = true
     private var pipOnLeave = false
     /** whether it was playing when an interruption (a call, Siri, an alarm) began */
@@ -809,7 +809,7 @@ private class PlayerView(player: AVPlayer) : UIView(frame = CGRectMake(0.0, 0.0,
         userInteractionEnabled = false
         picture.videoGravity = AVLayerVideoGravityResizeAspect
         layer.addSublayer(picture)
-        // Liminal (S-01): off until the user turns on "Picture in picture when leaving the app" ([autoPip])
+        // Liminal (S-01): off until Settings are read; "Picture in picture when leaving the app" decides ([autoPip])
         pip?.canStartPictureInPictureAutomaticallyFromInline = false
     }
 
