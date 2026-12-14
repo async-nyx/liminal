@@ -5,8 +5,9 @@ package app.liminal.core
  * interruption (a call, Siri, an alarm). Pure Kotlin so the rules are tested on the JVM (verify/); the
  * iOS side (IosPlayer) only carries them out.
  *
- * Background audio no longer depends on picture in picture: with PiP off (the default), the video layer
- * is detached from the player so iOS keeps the sound going (category .playback + UIBackgroundModes audio).
+ * Background audio doesn't depend on picture in picture: without a small window (PiP off, or on but none
+ * opened, as when the screen is locked), the video layer is detached from the player so iOS keeps the
+ * sound going (category .playback + UIBackgroundModes audio).
  */
 object PlaybackPolicy {
     /** above 2x: has playback stopped to load so often, or so long, that the speed isn't being kept? */
@@ -84,4 +85,7 @@ object PlaybackPolicy {
      * be heard, so a glance at another app and straight back keeps what was playing (asked at 480p meanwhile).
      */
     const val SOUND_ONLY_AFTER_MS = 4_000L
+
+    /** how long iOS is given to open the small window before the app goes on as sound alone */
+    const val PIP_WAIT_MS = 1_500L
 }

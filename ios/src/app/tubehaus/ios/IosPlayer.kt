@@ -256,21 +256,54 @@ class IosPlayer : VideoPlayer {
     private fun left() {
         background = true
         when (PlaybackPolicy.onLeave(st.value.playing, backgroundPlay, pipOnLeave, picture.pipPossible(), picture.pipActive())) {
-            PlaybackPolicy.Leave.AUDIO_ONLY -> {
-                picture.detach()
-                detached = true
-                wantPlaying = true
-                if (av.rate == 0f) go(opts.speed)
-                // AirPlay shows the picture on the other screen: nothing is taken from it
-                if (!av.externalPlaybackActive) { capForSound(); toSoundOnly(after = PlaybackPolicy.SOUND_ONLY_AFTER_MS) }
-            }
+            PlaybackPolicy.Leave.AUDIO_ONLY -> soundAlone()
             PlaybackPolicy.Leave.PAUSE -> pause()
-            PlaybackPolicy.Leave.PIP, PlaybackPolicy.Leave.NOTHING -> {}
+            PlaybackPolicy.Leave.PIP -> if (backgroundPlay && st.value.playing && !picture.pipActive()) soundIfNoWindow()
+            PlaybackPolicy.Leave.NOTHING -> {}
+        }
+    }
+
+    /** the picture off the player and the sound going on; later the sound's own list */
+    private fun soundAlone() {
+        picture.detach()
+        detached = true
+        wantPlaying = true
+        if (av.rate == 0f) go(opts.speed)
+        // AirPlay shows the picture on the other screen: nothing is taken from it
+        if (!av.externalPlaybackActive) { capForSound(); toSoundOnly(after = PlaybackPolicy.SOUND_ONLY_AFTER_MS) }
+        startTicking()
+    }
+
+    private var pipJob: Job? = null
+
+    /**
+     * A small window was expected. Locking the screen opens none, and with the picture still on the player
+     * iOS pauses it: after a moment without one, go on as sound alone.
+     */
+    private fun soundIfNoWindow() {
+        pipJob?.cancel()
+        pipJob = scope.launch {
+            val ui = UIApplication.sharedApplication
+            var task = UIBackgroundTaskInvalid
+            fun over() { if (task != UIBackgroundTaskInvalid) { ui.endBackgroundTask(task); task = UIBackgroundTaskInvalid } }
+            task = ui.beginBackgroundTaskWithExpirationHandler { over() }
+            try {
+                delay(PlaybackPolicy.PIP_WAIT_MS)
+                // paused by the user meanwhile (lock screen, headphones): it stays paused
+                if (background && wantPlaying && !picture.pipActive()) {
+                    app.tubehaus.perf.Perf.note("no small window: sound alone")
+                    soundAlone()
+                }
+                delay(1_000)
+            } finally {
+                over()
+            }
         }
     }
 
     private fun back() {
         background = false
+        pipJob?.cancel()
         if (detached) { picture.attach(av); detached = false }
         // a song has no picture on screen: it goes on as it is, ready or still being made so
         if (!opts.audioOnly) soundJob?.cancel()
