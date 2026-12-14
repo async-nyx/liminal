@@ -45,6 +45,11 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<!-- voice search: asked for when the microphone in the search bar is first tapped, used only while it listens -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Liminal uses the microphone only while you search by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Your spoken search is turned into text on this iPhone when iOS can; otherwise the recording is sent to Apple for that.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<!-- the sound goes on with the screen locked -->

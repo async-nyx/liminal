@@ -86,7 +86,9 @@ class StaticChecksTest {
         assertTrue(Regex("""<key>LSSupportsOpeningDocumentsInPlace</key>\s*<false/>""").containsMatchIn(p))
         assertTrue(Regex("""<key>NSAllowsLocalNetworking</key>\s*<true/>""").containsMatchIn(p))
         assertTrue("<string>liminal</string>" in p && "<string>Liminal</string>" in p)
-        assertFalse(Regex("""Usage(Description)?</key>""").containsMatchIn(p), "a new permission prompt appeared: review it")
+        // reviewed: voice search (the microphone and Apple's speech recognition); anything more needs its own review
+        val asks = Regex("""<key>(\w*Usage(?:Description)?)</key>""").findAll(p).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"), asks, "a new permission prompt appeared: review it")
     }
 
     @Test fun privacyManifestAndNoticesShip() {

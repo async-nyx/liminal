@@ -164,13 +164,13 @@ fun SearchField(
     // Liminal 3.4: a slimmer box, 36 dp instead of 52 (Material's field can't go under 56 with its own padding)
     if (LocalLook.current == LIMINAL && !LocalPlatform.current.tv) {
         androidx.compose.foundation.text.BasicTextField(
-            value, onChange, modifier.fillMaxWidth().height(36.dp), singleLine = true,
+            value, onChange, modifier.fillMaxWidth().heightIn(min = 36.dp), singleLine = true,
             textStyle = androidx.compose.ui.text.TextStyle(color = c.onSurface, fontSize = 15.sp),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onSearch != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Done),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() }),
         ) { inner ->
-            Row(Modifier.fillMaxSize().clip(PillShape).background(c.surfaceVariant).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(PillShape).background(c.surfaceVariant).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(leading, null, Modifier.size(19.dp), tint = c.onSurfaceVariant)
                 Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(placeholder, color = c.onSurfaceVariant, fontSize = 15.sp, maxLines = 1)

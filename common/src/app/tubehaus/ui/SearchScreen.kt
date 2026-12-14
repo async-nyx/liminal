@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import app.tubehaus.rec.Learn
@@ -128,16 +129,49 @@ fun SearchScreen(app: AppState, initial: String) {
     }
     LaunchedEffect(Unit) { if (initial.isEmpty()) runCatching { focus.requestFocus() } }
 
+    // voice search: the video stops while the microphone listens and goes on after
+    val voice = app.platform.voiceSearch?.takeIf { app.platform.touch && !app.platform.tv }
+    var listening by remember { mutableStateOf(false) }
+    var resume by remember { mutableStateOf(false) }
+    fun ended() {
+        listening = false
+        if (resume) app.player.play()
+        resume = false
+    }
+    fun listen() {
+        val v = voice ?: return
+        if (listening) { v.finish(); return }
+        resume = app.player.state.value.playing
+        if (resume) app.player.pause()
+        keyboard?.hide()
+        listening = true
+        text = ""
+        v.start(voiceLocale(app.store.settings.value.lang), { words, done ->
+            text = words
+            if (done) { ended(); submit(words) }
+        }, { why ->
+            ended()
+            app.toast(tr(when (why) {
+                VoiceProblem.Denied -> "Allow the microphone and speech recognition for Liminal in the iPhone's Settings"
+                VoiceProblem.Unavailable -> "Voice search isn't available for this language right now"
+                VoiceProblem.Nothing -> "Didn't catch that"
+            }))
+        })
+    }
+    // leaving the page closes the microphone
+    DisposableEffect(Unit) { onDispose { if (listening) { voice?.cancel(); ended() } } }
+
     @Composable
     fun SearchBox(modifier: Modifier = Modifier) {
         Row(modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { app.back() }) { Icon(Sym.ArrowBack.fill, tr("Back")) }
             // a round, filled field (Material 3's search bar), not a boxed outline
-            SearchField(text, { text = it; if (it.isEmpty()) runCatching { focus.requestFocus() } }, tr("Search YouTube"),
+            SearchField(text, { text = it; if (it.isEmpty()) runCatching { focus.requestFocus() } }, tr(if (listening) "Listening…" else "Search YouTube"),
                 Modifier.weight(1f).padding(end = 8.dp).focusRequester(focus), onSearch = { submit(text) },
-                trailing = if (app.platform.touch && !app.platform.tv) ({
-                    IconButton(onClick = { app.toast(tr("Voice search isn't available yet. Use the microphone on the keyboard.")) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Sym.Mic.outline, tr("Voice search"), Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                trailing = if (voice != null) ({
+                    IconButton(onClick = { listen() }, modifier = Modifier.size(32.dp)) {
+                        Icon(if (listening) Sym.Mic.fill else Sym.Mic.outline, tr(if (listening) "Stop listening" else "Voice search"), Modifier.size(19.dp),
+                            tint = if (listening) accent else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }) else null)
         }

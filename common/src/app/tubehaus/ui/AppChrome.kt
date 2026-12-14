@@ -99,7 +99,7 @@ internal fun OpeningIntro(app: AppState) {
 private fun Opening(app: AppState) {
     // Settings → Display → Opening animation, off: the page at once
     if (introDone || app.store.settings.value.noIntro) return
-    val still = app.platform.reduceMotion || app.platform.weak
+    val still = Access.reduceMotion || app.platform.weak
     // milliseconds into the opening; read while drawing only, so nothing recomposes as it runs
     val t = remember { Animatable(0f) }
     var gone by remember { mutableStateOf(false) }

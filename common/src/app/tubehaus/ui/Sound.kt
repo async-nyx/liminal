@@ -163,6 +163,6 @@ private fun Switchy(title: String, sub: String, on: Boolean, enabled: Boolean, s
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        androidx.compose.material3.Switch(on, null, enabled = enabled)
+        AppSwitch(on, null, enabled = enabled)
     }
 }

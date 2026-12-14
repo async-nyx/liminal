@@ -14182,7 +14182,11 @@ private val VI by lazy { mapOf(
     "Modes" to "Chế độ",
     "Other" to "Khác",
     "Voice search" to "Tìm bằng giọng nói",
-    "Voice search isn't available yet. Use the microphone on the keyboard." to "Chưa hỗ trợ tìm bằng giọng nói. Bạn dùng micro trên bàn phím nhé.",
+    "Stop listening" to "Dừng nghe",
+    "Listening…" to "Đang nghe…",
+    "Allow the microphone and speech recognition for Liminal in the iPhone's Settings" to "Hãy cho phép Liminal dùng micro và nhận dạng giọng nói trong Cài đặt của iPhone",
+    "Voice search isn't available for this language right now" to "Hiện chưa tìm bằng giọng nói được với ngôn ngữ này",
+    "Didn't catch that" to "Chưa nghe rõ",
     // Liminal 3.4
     "Add to my playlist" to "Thêm vào danh sách phát",
     "Remove from my playlist" to "Xóa khỏi danh sách phát",

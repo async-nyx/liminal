@@ -1,5 +1,9 @@
 package app.liminal.playground
 
+import app.tubehaus.engine.Song
+import app.tubehaus.engine.Page
+import app.tubehaus.ui.Pager
+import app.tubehaus.ui.ListCache
 import app.tubehaus.data.Meta
 import app.tubehaus.data.Sub
 import app.tubehaus.engine.Video
@@ -62,6 +66,11 @@ object Mock {
             )
         }
         runBlocking { app.saveHomeSnap(videos) }
+        // the Music chip's songs: the videos, as songs (nothing is asked of YouTube)
+        ListCache.pages.put("topic:Music:songs", Pager(
+            { Page(videos.map { Song(it.id, it.title, it.author, it.channelId, lengthSec = it.lengthSec) }) },
+            { Page(emptyList<Song>()) },
+        ))
     }
 
     fun byId(id: String) = videos.firstOrNull { it.id == id }

@@ -1,5 +1,12 @@
 package app.tubehaus.ios
 
+import platform.UIKit.UIAccessibilityDarkerSystemColorsStatusDidChangeNotification
+import platform.UIKit.UIAccessibilityReduceTransparencyStatusDidChangeNotification
+import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
+import platform.UIKit.UIAccessibilityDarkerSystemColorsEnabled
+import platform.UIKit.UIAccessibilityIsReduceTransparencyEnabled
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import app.tubehaus.ui.Access
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -83,7 +90,19 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     if (platform.canDownload) state.offline
     val center = NSNotificationCenter.defaultCenter
     // written to disk before iOS may end the app; synced when it comes back
+    // Settings → Accessibility: motion, transparency and contrast, now and when they change
+    fun access() {
+        Access.reduceMotion = UIAccessibilityIsReduceMotionEnabled()
+        Access.reduceTransparency = UIAccessibilityIsReduceTransparencyEnabled()
+        Access.highContrast = UIAccessibilityDarkerSystemColorsEnabled()
+    }
+    access()
+    for (changed in listOf(UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+        UIAccessibilityDarkerSystemColorsStatusDidChangeNotification))
+        center.addObserverForName(changed, null, NSOperationQueue.mainQueue) { _ -> access() }
     center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
+        // the microphone never stays open behind the app
+        platform.voiceSearch.finish()
         state.store.flush()
         Restore.save(state)
         Energy.away = true

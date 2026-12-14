@@ -50,7 +50,7 @@ class IosPlatform : Platform {
     override val dataDir: Path = folder(NSApplicationSupportDirectory) / "tubehaus"
     override val cacheDir: Path = folder(NSCachesDirectory)
     override val touch = true
-    override val reduceMotion get() = platform.UIKit.UIAccessibilityIsReduceMotionEnabled()
+    override val voiceSearch = IosVoice()
 
     init {
         // what nothing else plays: SABR from a hidden page on www.youtube.com, its formats kept in Caches while they play;

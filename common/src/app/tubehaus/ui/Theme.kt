@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -236,7 +237,7 @@ fun TubeTheme(mode: Int, wallpaper: ((Boolean) -> ColorScheme?)? = null, font: F
     // 0 follow the system, 1 light, 2 dark, 3 black (pure black for AMOLED screens),
     // 4 the wallpaper's colours (Material You, Android 12+), light or dark with the system
     val darkOn = when (mode) { 1 -> false; 2, 3 -> true; else -> isSystemInDarkTheme() }
-    val scheme = when {
+    val plain = when {
         look == LIMINAL -> if (darkOn) liminalDark else liminalLight
         mode == 3 -> black
         // following the system, its dark side can be the black one (#78)
@@ -247,6 +248,12 @@ fun TubeTheme(mode: Int, wallpaper: ((Boolean) -> ColorScheme?)? = null, font: F
         darkOn -> dark
         else -> light
     }
+    // iOS's Increase Contrast: quieter text and hairlines move toward the text colour
+    val scheme = if (!Access.highContrast) plain else plain.copy(
+        onSurfaceVariant = lerp(plain.onSurfaceVariant, plain.onSurface, 0.7f),
+        outline = lerp(plain.outline, plain.onSurface, 0.5f),
+        outlineVariant = plain.outline,
+    )
     val typography = androidx.compose.runtime.remember(font, look) { if (look == LIMINAL) liminalType(font) else type(font) }
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
         val shapes = androidx.compose.runtime.remember(Corners.k) { shapes() }

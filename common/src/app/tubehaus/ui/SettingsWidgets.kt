@@ -80,17 +80,7 @@ internal fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = 
         verticalAlignment = Alignment.CenterVertically) {
         val flat = LocalFlatRows.current
         Words(title, if (flat) "" else sub, Modifier.weight(1f).padding(end = 12.dp))
-        // a TV: an "off" switch has to read as a switch on dark and black themes (it nearly vanished);
-        // elsewhere the web's switch, teal when on, a white knob on a grey track when off
-        Switch(on, null, enabled = enabled, colors = if (tv) SwitchDefaults.colors(
-            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-        ) else SwitchDefaults.colors(
-            checkedThumbColor = Color.White, checkedTrackColor = accent, checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = Color.White, uncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-            uncheckedBorderColor = Color.Transparent,
-        ))
+        AppSwitch(on, null, enabled = enabled)
     }
 }
 
@@ -182,8 +172,13 @@ internal fun Seg(title: String, sel: String, options: List<Pair<String, String>>
     if (phone) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         groove(Modifier.padding(top = 10.dp).fillMaxWidth())
-    } else Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(end = 12.dp))
+    } else androidx.compose.foundation.layout.FlowRow(
+        // the choice beside the name; with large text, when both don't fit, under it (the name was squeezed to a letter a line)
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(end = 12.dp))
         groove(Modifier)
     }
     }
@@ -200,4 +195,20 @@ internal fun Note(text: String) {
     Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).clip(Round(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 12.dp))
+}
+
+/**
+ * The app's one switch, as iOS draws it: the knob the same size off and on (an empty thumbContent keeps
+ * Material's from shrinking), the accent when on. A TV's "off" keeps an outline, or it vanishes on black.
+ */
+@Composable
+internal fun AppSwitch(on: Boolean, set: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = MaterialTheme.colorScheme
+    val tv = LocalPlatform.current.tv
+    Switch(on, set, modifier, thumbContent = {}, enabled = enabled, colors = if (tv) SwitchDefaults.colors(
+        uncheckedThumbColor = c.onSurfaceVariant, uncheckedBorderColor = c.onSurfaceVariant, uncheckedTrackColor = c.surfaceVariant,
+    ) else SwitchDefaults.colors(
+        checkedThumbColor = Color.White, checkedTrackColor = accent, checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = Color.White, uncheckedTrackColor = c.onSurface.copy(alpha = 0.18f), uncheckedBorderColor = Color.Transparent,
+    ))
 }

@@ -23,8 +23,8 @@ interface Platform {
     val tv: Boolean get() = false
     /** a device with little memory (small TV sticks): lighter pictures, fewer animations */
     val weak: Boolean get() = false
-    /** the system asks for less motion (iOS: Accessibility → Motion → Reduce Motion) */
-    val reduceMotion: Boolean get() = false
+    /** speech to search words; null where there is none */
+    val voiceSearch: VoiceSearch? get() = null
     /** videos can be saved to watch without internet (every app does; a platform without it can say so) */
     val canDownload: Boolean get() = true
     /** Windows: TubeHaus has an icon by the clock it can stay in (desktop/TrayMenu.kt) */

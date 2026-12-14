@@ -166,8 +166,7 @@ private fun Option(title: String, sub: String, on: Boolean, set: (Boolean) -> Un
             Text(title, style = if (slim) MaterialTheme.typography.bodyMedium else LocalTextStyle.current, color = if (slim) c.onSurface else Color.Unspecified)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
         }
-        if (slim) Switch(on, onCheckedChange = set, modifier = Modifier.padding(start = 8.dp).height(32.dp).scale(0.8f),
-            colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color.White))
+        if (slim) AppSwitch(on, set, Modifier.padding(start = 8.dp).height(32.dp).scale(0.8f))
     }
 }
 

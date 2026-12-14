@@ -308,7 +308,7 @@ fun ManageSubsScreen(app: AppState) {
                     Text(tr("Only my groups in Subscriptions"), style = MaterialTheme.typography.bodyLarge)
                     Text(tr("With subscription groups: no \"All\" tab, just the groups"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(set.subsHideAll, { b -> app.store.settings.update { it.copy(subsHideAll = b) } })
+                AppSwitch(set.subsHideAll, { b -> app.store.settings.update { it.copy(subsHideAll = b) } })
             }
         }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline) }
@@ -542,8 +542,7 @@ fun PlaylistsScreen(app: AppState) {
             }
         }
         if (lib.playlists.size > 8) item(key = "find", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(tr("Search playlists")) },
-                leadingIcon = { Icon(Sym.Search.outline, null) })
+            SearchField(find, { find = it }, tr("Search playlists"))
         }
         items(lists.size, key = { lists[it].first }) { i ->
             val (id, title, items) = lists[i]

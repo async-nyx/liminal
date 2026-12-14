@@ -1,5 +1,15 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import app.tubehaus.engine.song
+import app.tubehaus.engine.Song
+import app.tubehaus.engine.Playlist
+import app.tubehaus.engine.Page
+import app.tubehaus.engine.Music
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
@@ -83,6 +93,8 @@ fun Screen.underHome(): Boolean = this == Screen.Home || this == Screen.Subs || 
 @Composable
 fun TopicScreen(app: AppState, key: String) {
     val id = TOPICS[key] ?: return
+    // Liminal: the phone's Music chip lists songs, not the topic page's playlists
+    if (key == "Music" && app.platform.touch && !app.platform.tv) { MusicSongs(app, id); return }
     val scope = rememberCoroutineScope { Quiet }
     // Liminal 3.4: kept between visits (ListCache): back to a chip shows its list at once, where it was scrolled
     val ck = "topic:$key"
@@ -105,6 +117,36 @@ fun TopicScreen(app: AppState, key: String) {
             header = { if (titled) SectionTitle(tr(key)) },
             refresh = { ListCache.refresh(ck, pager) },
         )
+    }
+}
+
+/** the songs of the first playlists on YouTube's Music topic page (its region's charts and picks), one from each in turn */
+private suspend fun topicSongs(channel: String): List<Song> = coroutineScope {
+    val shown = YouTube.channel(channel, null as String?).items.items
+    val each = shown.filterIsInstance<Playlist>().take(4)
+        .map { p -> async { runCatching { Music.mix(p.id) }.getOrDefault(emptyList()) } }.awaitAll()
+    val mixed = (0 until (each.maxOfOrNull { it.size } ?: 0)).flatMap { i -> each.mapNotNull { it.getOrNull(i) } }
+    (mixed + shown.filterIsInstance<Video>().filter { !it.live && !it.short }.map { it.song() })
+        .distinctBy { it.id }.take(60).ifEmpty { Music.songsFor("top songs") }
+}
+
+/** Home's Music chip on a phone: songs, a tap plays from that one on */
+@Composable
+private fun MusicSongs(app: AppState, channel: String) {
+    val scope = rememberCoroutineScope { Quiet }
+    val pager = rememberCachedPager("topic:Music:songs", { Page(topicSongs(channel)) }, { Page(emptyList<Song>()) })
+    val songs = pager.items.toList()
+    val playing = app.playback.video?.id
+    when {
+        songs.isEmpty() && pager.error != null -> Problem(pager.error!!) { scope.launch { pager.load() } }
+        songs.isEmpty() && (pager.loading || !pager.started) -> Skeleton()
+        songs.isEmpty() -> Empty(tr("YouTube shows nothing here for your region"))
+        else -> LazyColumn(Modifier.fillMaxSize()) {
+            items(songs.size, key = { songs[it].id }) { i ->
+                val song = songs[i]
+                SongRow(app, song, playing = song.id == playing) { app.playback.playSongs(songs, at = i) }
+            }
+        }
     }
 }
 
@@ -190,13 +232,13 @@ fun TopTabs(app: AppState, rail: Boolean = false) {
 @Composable
 internal fun LiminalTopChip(selected: Boolean, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val on = androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(if (selected) 220 else 120, easing = Motion.out), label = "chip")
+    val on = androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(if (Access.reduceMotion) 0 else if (selected) 220 else 120, easing = Motion.out), label = "chip")
     val a = accent
     val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val down = touch.collectIsPressedAsState()
     Box(
         // no focus ring: a tapped chip kept the keyboard's focus and drew a dark 3 dp ring round its card
-        Modifier.height(34.dp).graphicsLayer { val p = if (down.value) 0.95f else 1f; scaleX = p; scaleY = p }
+        Modifier.heightIn(min = 34.dp).graphicsLayer { val p = if (down.value) 0.95f else 1f; scaleX = p; scaleY = p }
             .focusProperties { canFocus = false }
             .clickable(touch, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick).semantics { this.selected = selected }
             .drawBehind {

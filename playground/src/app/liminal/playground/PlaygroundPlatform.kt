@@ -1,5 +1,6 @@
 package app.liminal.playground
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +32,8 @@ class PlaygroundPlatform(dir: Path) : Platform {
     override val dataDir: Path = dir / "data"
     override val cacheDir: Path = dir / "cache"
     override val touch = true
-    /** the "Reduce motion" button, as iOS's accessibility switch */
-    override var reduceMotion = false
+    /** no microphone here: "hears" a fixed search, a word at a time */
+    override val voiceSearch = FakeVoice()
     override val canPip = true
     override val player = FakePlayer()
     override fun share(title: String, url: String) = false
@@ -94,4 +95,21 @@ class FakePlayer : VideoPlayer {
             Text("video (playground)", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
         }
     }
+}
+
+class FakeVoice : app.tubehaus.ui.VoiceSearch {
+    private val scope = kotlinx.coroutines.MainScope()
+    private var job: kotlinx.coroutines.Job? = null
+    private var answer: (() -> Unit)? = null
+    override fun start(locale: String, heard: (String, Boolean) -> Unit, failed: (app.tubehaus.ui.VoiceProblem) -> Unit) {
+        cancel()
+        var words = ""
+        answer = { if (words.isEmpty()) failed(app.tubehaus.ui.VoiceProblem.Nothing) else heard(words, true) }
+        job = scope.launch {
+            for (w in listOf("focus", "focus beats")) { kotlinx.coroutines.delay(900); words = w; heard(w, false) }
+            kotlinx.coroutines.delay(900); finish()
+        }
+    }
+    override fun finish() { val a = answer ?: return; cancel(); a() }
+    override fun cancel() { job?.cancel(); answer = null }
 }

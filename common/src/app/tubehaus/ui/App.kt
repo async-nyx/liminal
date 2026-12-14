@@ -202,7 +202,7 @@ fun App(app: AppState) {
                         CompositionLocalProvider(
                             LocalCompact provides (app.platform.touch && maxWidth < 600.dp),
                             LocalMid provides (app.platform.touch && !tv && maxWidth >= 600.dp && maxWidth < 900.dp && minOf(maxWidth, maxHeight) < 740.dp),
-                            LocalDensity provides Density(d.density, d.fontScale * settings.textScale),
+                            LocalDensity provides Density(d.density, (d.fontScale * settings.textScale).coerceAtMost(MAX_TEXT)),
                         ) {
                             when {
                                 settings.lang.isEmpty() -> ClearOfEdges { LanguagePicker(app) }
@@ -564,7 +564,7 @@ internal fun Shell(app: AppState) {
                   val limPage = LocalLook.current == LIMINAL
                   val floor = if (limPage && cur !is Screen.Watch) 0.7f else 0f
                   // a phone's search page is there at once: sliding it in while the keyboard rises stuttered
-                  val atOnce = cur is Screen.Watch || cur is Screen.Shorts || (cur is Screen.Search && app.platform.touch)
+                  val atOnce = Access.reduceMotion || cur is Screen.Watch || cur is Screen.Shorts || (cur is Screen.Search && app.platform.touch)
                   val shown = remember { Animatable(if (atOnce) 1f else 0f) }
                   LaunchedEffect(Unit) { shown.animateTo(1f, if (chip != 0) tween(260, easing = Motion.out) else if (move == 0) tween(400, easing = Motion.out) else tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) }
                   Box(Modifier.fillMaxSize().then(if (swipeBack && !shortsOver) backSwipe else Modifier).graphicsLayer {
@@ -713,7 +713,7 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     // Material's own bar: flat, full width, on the bottom edge, the open tab in a coloured pill
     val m3 = !apple && app.store.settings.state.collectAsState().value.phoneBar == "m3"
     // a little of the page shows through (no blur: it would cost every frame)
-    val capsule = (if (c.background.luminance() < 0.5f) Color(0xFF26272E) else Color.White).copy(alpha = 0.90f)
+    val capsule = (if (c.background.luminance() < 0.5f) Color(0xFF26272E) else Color.White).copy(alpha = if (Access.reduceTransparency) 1f else 0.90f)
     Column(if (m3) Modifier.fillMaxWidth().background(c.surfaceContainer).windowInsetsPadding(NavigationBarDefaults.windowInsets)
         // Liminal 3.4: a capsule floating a little above the bottom edge, inset from the sides; the page's colour round it
         // edge to edge: nothing behind the capsule, the page shows around it
@@ -905,3 +905,6 @@ private fun DimVeil(app: AppState) {
             .let { if (off) it.pointerInput(Unit) { detectTapGestures(onDoubleTap = { app.playback.dim = 0f }) } else it },
     )
 }
+
+/** the largest text the layouts are made for (iOS's accessibility sizes go to three times) */
+private const val MAX_TEXT = 1.6f

@@ -125,7 +125,7 @@ fun main() = application {
 
 /** the app's opening once more, as at a cold start; [still] as with iOS's Reduce Motion on */
 private fun replayOpening(state: AppState, still: Boolean) {
-    (state.platform as PlaygroundPlatform).reduceMotion = still
+    app.tubehaus.ui.Access.reduceMotion = still
     state.store.settings.update { it.copy(noIntro = false) }
     app.tubehaus.ui.introDone = false
     app.tubehaus.ui.introRun.value++
@@ -150,8 +150,12 @@ private fun Controls(state: AppState) {
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 2) } }) { Text("Dark", color = Color.White) }
         OutlinedButton(onClick = { state.store.settings.update { it.copy(dark = 0) } }) { Text("System", color = Color.White) }
         // as iOS's larger text (Dynamic Type) would draw the app
+        Text("Accessibility", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        val a = app.tubehaus.ui.Access
+        OutlinedButton(onClick = { a.reduceTransparency = !a.reduceTransparency }) { Text("Transparency " + if (a.reduceTransparency) "off" else "on", color = Color.White, fontSize = 12.sp) }
+        OutlinedButton(onClick = { a.highContrast = !a.highContrast }) { Text("Contrast " + if (a.highContrast) "high" else "normal", color = Color.White, fontSize = 12.sp) }
         Text("Text size", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-        for (k in listOf(1f, 1.25f)) OutlinedButton(onClick = { state.store.settings.update { it.copy(textScale = k) } }) { Text("${(k * 100).toInt()}%", color = Color.White) }
+        for (k in listOf(1f, 1.25f, 1.6f)) OutlinedButton(onClick = { state.store.settings.update { it.copy(textScale = k) } }) { Text("${(k * 100).toInt()}%", color = Color.White) }
         Text("Offline: ${Offline.requests} requests answered locally", color = Color(0xFF9AA0A6), fontSize = 11.sp, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 12.dp))
     }
