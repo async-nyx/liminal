@@ -86,7 +86,7 @@ internal var introDone = false
 internal val introRun = mutableStateOf(0)
 
 /**
- * The opening, under a second: the mark's ribbon draws itself around the fold, the name settles under it,
+ * The opening, under a second: the mark's ribbon draws itself around the fold, the name arrives under it letter by letter,
  * and both fade into the page, which is already loading underneath. With Reduce Motion (and on a weak TV
  * stick) nothing moves: the still mark, then the fade.
  */
@@ -131,15 +131,20 @@ private fun Opening(app: AppState) {
                     clipPath(wedge) { drawLogo() }
                 }
             }
-            Text(
-                "Liminal",
-                Modifier.padding(top = 18.dp).graphicsLayer {
-                    val k = if (still) 1f else LinearOutSlowInEasing.transform(((t.value - 240f) / 360f).coerceIn(0f, 1f))
-                    alpha = k
-                    translationY = 8.dp.toPx() * (1f - k)
-                },
-                fontWeight = FontWeight.SemiBold, fontSize = 30.sp, letterSpacing = (-0.5).sp, color = c.onBackground,
-            )
+            // the name, a letter at a time, each rising into place; all of it in before the fade starts
+            Row(Modifier.padding(top = 18.dp)) {
+                "Liminal".forEachIndexed { i, letter ->
+                    Text(
+                        letter.toString(),
+                        Modifier.graphicsLayer {
+                            val k = if (still) 1f else LinearOutSlowInEasing.transform(((t.value - 180f - i * 50f) / 220f).coerceIn(0f, 1f))
+                            alpha = k
+                            translationY = 10.dp.toPx() * (1f - k)
+                        },
+                        fontWeight = FontWeight.SemiBold, fontSize = 30.sp, letterSpacing = (-0.5).sp, color = c.onBackground,
+                    )
+                }
+            }
         }
     }
 }
