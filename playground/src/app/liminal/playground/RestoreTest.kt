@@ -51,6 +51,30 @@ object RestoreTest {
             check("queue", songs, fourth.playback.songs)
             check("song", "s1" to true, fourth.playback.song?.id to fourth.playback.music)
             check("page over the queue", Screen.NowPlaying, fourth.current)
+
+            val quiet = again()
+            quiet.store.settings.update { it.copy(historyOff = true) }
+            quiet.go(Screen.Library)
+            quiet.go(Screen.Search("private words"))
+            quiet.watch(Video("vid2", "Private", "An author", "UC1", 300))
+            Restore.save(quiet)
+            val after = again()
+            Restore.apply(after)
+            check("history off: no search, no video", listOf<Screen>(Screen.Library), after.stack.toList())
+            check("history off: nothing playing", null, after.playback.video)
+            quiet.store.settings.update { it.copy(historyOff = false) }
+
+            val adult = again()
+            adult.store.settings.update { it.copy(historyOff = false) }
+            adult.go(Screen.Library)
+            adult.watch(Video("vid3", "Grown up", "An author", "UC1", 300))
+            Restore.save(adult)
+            val shared = again()
+            shared.store.addPerson("Child")
+            shared.store.people.update { it.copy(askOnOpen = true) }
+            Restore.apply(shared)
+            check("asks who is watching: nothing comes back", listOf<Screen>(Screen.Home), shared.stack.toList())
+            check("asks who is watching: nothing playing", null, shared.playback.video)
         }
         exitProcess(if (failed == 0) 0 else 1)
     }

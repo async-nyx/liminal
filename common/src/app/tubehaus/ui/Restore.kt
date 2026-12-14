@@ -10,15 +10,19 @@ import okio.FileSystem
 /**
  * The place the app was left at, written when it leaves the screen and read at a cold start: the open tab and
  * its pages, how far the lists were scrolled, and the video with its position (which comes back paused).
+ * Where the app first asks who is watching nothing is brought back, and with history off or in incognito
+ * no search or video is written.
  */
 object Restore {
     private fun file(app: AppState) = app.platform.dataDir / "restore.txt"
 
     fun save(app: AppState) {
         val out = ArrayList<List<String>>()
-        app.stack.forEach { s -> record(s)?.let { out += listOf("screen") + it } }
+        // with history off or in incognito, what was searched and watched is not written down here either
+        val quiet = app.store.noHistory
+        app.stack.filterNot { quiet && it is Screen.Search }.forEach { s -> record(s)?.let { out += listOf("screen") + it } }
         val pb = app.playback
-        val v = pb.video
+        val v = pb.video.takeUnless { quiet }
         if (v != null && !pb.music) {
             val pos = app.player.state.value.positionMs / 1000
             out += listOf("video", v.id, v.title, v.author, v.channelId, v.lengthSec.toString(), pos.toString(), if (app.current is Screen.Watch) "page" else "mini")
@@ -46,6 +50,9 @@ object Restore {
         val text = runCatching { FileSystem.SYSTEM.read(path) { readUtf8() } }.getOrNull() ?: return
         // gone before it is used: a page that crashes the app must not come back every time
         runCatching { FileSystem.SYSTEM.delete(path) }
+        // where the app asks who is here, what was left belongs to whoever left it, not to whoever is picked
+        val people = app.store.people.value
+        if (people.askOnOpen && people.names.size > 1) return
         val records = RestoreCodec.decode(text, Sys.nowMs()) ?: return
         // what is asked for below is asked before the first screen sets these (ui/App.kt)
         val set = app.store.settings.value
