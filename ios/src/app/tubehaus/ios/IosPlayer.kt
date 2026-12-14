@@ -262,7 +262,7 @@ class IosPlayer : VideoPlayer {
                 wantPlaying = true
                 if (av.rate == 0f) go(opts.speed)
                 // AirPlay shows the picture on the other screen: nothing is taken from it
-                if (!av.externalPlaybackActive) { capForSound(); toSoundOnly() }
+                if (!av.externalPlaybackActive) { capForSound(); toSoundOnly(after = PlaybackPolicy.SOUND_ONLY_AFTER_MS) }
             }
             PlaybackPolicy.Leave.PAUSE -> pause()
             PlaybackPolicy.Leave.PIP, PlaybackPolicy.Leave.NOTHING -> {}
@@ -297,11 +297,15 @@ class IosPlayer : VideoPlayer {
      * made ready first and then put in at the same place; if there is none, or it cannot be read, the video's
      * list stays, asked at 480p ([capForSound]).
      */
-    private fun toSoundOnly() {
+    private fun toSoundOnly(after: Long = 0) {
         val s = stream ?: return
         if (soundOnly || !soundOnlyFits(s)) return
         soundJob?.cancel()
         soundJob = scope.launch {
+            if (after > 0) {
+                delay(after)
+                if (stream !== s || !soundOnlyFits(s)) return@launch
+            }
             val began = Sys.nowMs()
             val ui = UIApplication.sharedApplication
             // the gap between the two must not be where iOS puts the app to sleep
@@ -317,18 +321,31 @@ class IosPlayer : VideoPlayer {
                     if (av.currentItem == null) putVideo(s, maxOf(0, startAt))
                     return@launch
                 }
-                item.seekToTime(CMTimeMake(placeMs(), 1000))
+                // exactly where it was: the default lets AVPlayer go back to a piece's start and repeat it
+                item.seekToTime(CMTimeMake(placeMs(), 1000), toleranceBefore = CMTimeMake(0, 1), toleranceAfter = CMTimeMake(0, 1))
                 startAt = -1
                 soundOnly = true
                 put(item)
                 if (wantPlaying) go(opts.speed) else av.pause()
                 startTicking()
                 app.tubehaus.perf.Perf.note("sound only: in place after ${Sys.nowMs() - began} ms")
+                if (wantPlaying) heardAgain("sound only")
                 delay(3_000)
             } finally {
                 over()
             }
         }
+    }
+
+    /** for the recorder: how long nothing was heard after a new item took the old one's place */
+    private suspend fun heardAgain(what: String) {
+        if (!app.tubehaus.perf.Perf.recording) return
+        val from = Sys.nowMs()
+        while (av.timeControlStatus != AVPlayerTimeControlStatusPlaying) {
+            if (Sys.nowMs() - from > 8_000 || !wantPlaying) return
+            delay(50)
+        }
+        app.tubehaus.perf.Perf.note("$what: heard again after ${Sys.nowMs() - from} ms")
     }
 
     /** the sound's list of [s] as an item AVPlayer can start at once, or null */
@@ -354,6 +371,7 @@ class IosPlayer : VideoPlayer {
         val s = stream ?: return
         putVideo(s, placeMs())
         startTicking()
+        if (wantPlaying) scope.launch { heardAgain("back to video") }
     }
 
     /** the video's own list at [atMs]; playing goes on as it was */
@@ -363,7 +381,7 @@ class IosPlayer : VideoPlayer {
         limit(item, st.value.height.takeIf { it > 0 } ?: opts.maxHeight)
         item.preferredForwardBufferDuration = ahead()
         if (s.live) { item.configuredTimeOffsetFromLive = CMTimeMake(8_000, 1000); item.automaticallyPreservesTimeOffsetFromLive = true }
-        else if (atMs > 0) item.seekToTime(CMTimeMake(atMs, 1000))
+        else if (atMs > 0) item.seekToTime(CMTimeMake(atMs, 1000), toleranceBefore = CMTimeMake(3, 10), toleranceAfter = CMTimeMake(3, 10))
         startAt = -1
         soundOnly = false
         audioPicked = false
@@ -416,6 +434,7 @@ class IosPlayer : VideoPlayer {
         if (type == 1uL) {
             // began: AVPlayer has stopped
             playingBeforeInterruption = st.value.playing
+            wantPlaying = false
             if (playingBeforeInterruption) st.update { it.copy(playing = false) }
         } else {
             val o = (info[AVAudioSessionInterruptionOptionKey] as? NSNumber)?.unsignedLongValue ?: 0uL

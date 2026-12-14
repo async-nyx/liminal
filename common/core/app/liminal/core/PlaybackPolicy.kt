@@ -78,4 +78,10 @@ object PlaybackPolicy {
 
     /** AVAudioSessionRouteChangeReason: 2 = old device unavailable (headphones unplugged, Bluetooth gone) → pause */
     fun pauseOnRouteChange(reason: Long): Boolean = reason == 2L
+
+    /**
+     * How long the app stays away before a playing video is changed to its sound's own list. The change can
+     * be heard, so a glance at another app and straight back keeps what was playing (asked at 480p meanwhile).
+     */
+    const val SOUND_ONLY_AFTER_MS = 4_000L
 }
