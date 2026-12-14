@@ -17,6 +17,8 @@ interface SabrHost {
     /** fetch [run] may go on up to byte [upTo] of its format for now */
     fun allow(run: Int, upTo: Long)
     fun stop(run: Int)
+    /** lets go of what was made to fetch with (a hidden web view), when nothing is being asked of it; true when it did */
+    fun release(): Boolean = false
     /** whether [startLive] works here */
     val live: Boolean get() = false
     /** starts a live conversation: picture format [index] as fetch [runV] (pieces at = segment number), sound as [runA]; stop(runV) ends both */

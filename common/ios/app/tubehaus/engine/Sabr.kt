@@ -166,6 +166,23 @@ object Sabr {
         )
     }
 
+    /**
+     * Lets the hidden web view go, with everything that hangs on what it prepared: the sessions, the streams
+     * served from them and their files. Only when nothing is being fetched; the caller knows that nothing
+     * playing or downloading is served from here. The next video that needs it starts it again.
+     */
+    fun release(): Boolean {
+        val h = host ?: return false
+        if (locked { runs.isNotEmpty() } || !h.release()) return false
+        val gone = locked {
+            sessions.clear()
+            served.clear()
+            tracks.values.toList().also { tracks.clear() }
+        }
+        for (t in gone) { close(t.fd); unlink(t.path) }
+        return true
+    }
+
     // ------------------------------------------------------------------ SABR pieces on disk
 
     private class Run(val id: Int, val from: Long, var head: Long, val back: Int) { var media = 0 }

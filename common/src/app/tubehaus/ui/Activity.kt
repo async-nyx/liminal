@@ -236,7 +236,7 @@ fun NotifBell(app: AppState) {
     LaunchedEffect(Unit) {
         delay(8000)
         if (app.feed.cached().isEmpty()) runCatching { app.feed.all() }
-        while (true) { tick++; delay(180_000) }
+        Energy.whileHere(180_000) { tick++ }
     }
     val seen = remember(set.notifSeen) { app.notifSeen() }
     val n = remember(tick, seen) { app.notifItems(app.feed.cached()).count { it.publishedAt > seen } }

@@ -71,6 +71,12 @@ object Streams {
         d.invokeOnCompletion { }   // a failure here only means the real open asks again
     }
 
+    /** every kept answer of [client] is asked for afresh next time */
+    fun forgetClient(client: String) { done.values.removeAll { it.client == client } }
+
+    /** an answer is on its way */
+    val busy: Boolean get() = going.isNotEmpty()
+
     /** a link stopped working (403 and the like): ask afresh next time */
     fun forget(id: String) { done.remove(id) }
 

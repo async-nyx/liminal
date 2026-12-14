@@ -57,9 +57,11 @@ object Perf {
         @Volatile var parallelRendering = false
         /** Phase 3.5: a video's streams in a JavaScript context of their own, not behind every other engine call */
         @Volatile var playLane = true
+        /** A: with the screen off, play the sound's own list instead of the video's at 480p */
+        @Volatile var audioOnly = true
 
         fun signature(): String = (if (engineThread) "E+" else "E-") + (if (songBlur) "B+" else "B-") + (if (parallelRendering) "P+" else "P-") +
-            (if (playLane) "L+" else "L-")
+            (if (playLane) "L+" else "L-") + (if (audioOnly) "A+" else "A-")
     }
 
     private val lock = SysLock()
@@ -94,6 +96,7 @@ object Perf {
                     "songBlur" -> Fix.songBlur = v
                     "parallelRendering" -> Fix.parallelRendering = v
                     "playLane" -> Fix.playLane = v
+                    "audioOnly" -> Fix.audioOnly = v
                 }
             }
         }
@@ -104,7 +107,7 @@ object Perf {
         runCatching {
             f.parent?.let { FileSystem.SYSTEM.createDirectories(it) }
             FileSystem.SYSTEM.write(f) {
-                writeUtf8("engineThread=${b(Fix.engineThread)}\nsongBlur=${b(Fix.songBlur)}\nparallelRendering=${b(Fix.parallelRendering)}\nplayLane=${b(Fix.playLane)}\n")
+                writeUtf8("engineThread=${b(Fix.engineThread)}\nsongBlur=${b(Fix.songBlur)}\nparallelRendering=${b(Fix.parallelRendering)}\nplayLane=${b(Fix.playLane)}\naudioOnly=${b(Fix.audioOnly)}\n")
             }
         }
         mark("switches " + Fix.signature())

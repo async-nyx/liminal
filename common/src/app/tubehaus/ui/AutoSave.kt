@@ -38,10 +38,7 @@ fun AutoSaveRunner(app: AppState) {
     LaunchedEffect(any) {
         if (!any) return@LaunchedEffect
         delay(20_000)              // after the app has settled
-        while (true) {
-            runCatching { autoSaveOnce(app) }
-            delay(30 * 60_000L)
-        }
+        Energy.whileHere(30 * 60_000L) { runCatching { autoSaveOnce(app) } }
     }
 }
 

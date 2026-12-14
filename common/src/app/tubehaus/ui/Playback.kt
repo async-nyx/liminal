@@ -363,7 +363,15 @@ class Playback(private val app: AppState) {
         openVideo(v, newQueue, startSec, asSong = false, title, before)
     }
 
+    /** the video left open when iOS ended the app: back at its place, waiting for Play */
+    fun restore(v: Video, startSec: Long) {
+        open(v, startSec = startSec)
+        holdNext = true
+    }
+    private var holdNext = false
+
     private fun openVideo(v: Video, newQueue: List<Video>, startSec: Long?, asSong: Boolean, title: String? = null, before: List<Video> = emptyList()) {
+        holdNext = false
         if (upNextJob?.isActive == true && upNext?.id != v.id) cancelUpNext()
         upNext = null
         finishCurrent()
@@ -542,7 +550,7 @@ class Playback(private val app: AppState) {
             PlayOptions(
                 startMs = (startSec ?: 0) * 1000,
                 maxHeight = cap,
-                autoplay = autoplay,
+                autoplay = autoplay && !holdNext.also { holdNext = false },
                 speed = if (music) 1f else startSpeed(set, video?.channelId.orEmpty().ifEmpty { s.channelId }, video?.id ?: s.id, picked),
                 audioOnly = (music && set.musicAudioOnly && !withVideo) || (!music && soundOnly),
                 codec = codecFor?.takeIf { it.first == s.id }?.second ?: set.codec,

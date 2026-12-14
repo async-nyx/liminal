@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,6 +55,8 @@ class ServerSync(private val store: Store, private val scope: CoroutineScope) {
             while (true) {
                 // a change: send it a little later, so a burst (a playing video saves its position
                 // every few seconds) goes together; with nothing to send, look at the server every 5 minutes
+                // no server: nothing to look at, so no timer until one is set
+                if (!connected) store.settings.state.first { connected }
                 val changed = withTimeoutOrNull(300_000) { kick.receive(); delay(15_000) } != null
                 if (connected) runCatching { sync(pull = !changed) }
             }

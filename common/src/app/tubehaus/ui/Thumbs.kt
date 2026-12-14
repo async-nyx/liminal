@@ -101,7 +101,8 @@ fun channelAvatar(app: AppState, channelId: String, given: String): String {
     val all = app.store.avatars.state.collectAsState()
     val known by remember(channelId) { androidx.compose.runtime.derivedStateOf { all.value[channelId] } }
     known?.let { return it }
-    LaunchedEffect(channelId) { ChannelAvatars.fetch(app, channelId) }
+    // only for a card that stays a moment: each picture costs a whole channel page
+    LaunchedEffect(channelId) { kotlinx.coroutines.delay(600); ChannelAvatars.fetch(app, channelId) }
     return ""
 }
 

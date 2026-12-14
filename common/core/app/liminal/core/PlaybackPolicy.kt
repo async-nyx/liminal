@@ -49,6 +49,19 @@ object PlaybackPolicy {
         else -> Leave.PAUSE
     }
 
+    /**
+     * How long until the player is read again, or null when nothing can change by itself (paused with the
+     * picture there, or failed): no timer then; play, seek, a new item or a rate change start it again.
+     * [starting]: no picture yet, or a resume point still to apply.
+     */
+    fun tickMs(starting: Boolean, failed: Boolean, playing: Boolean, buffering: Boolean, background: Boolean): Long? = when {
+        failed -> null
+        starting -> if (background) 500L else 30L
+        playing -> if (background) 500L else 250L
+        buffering -> 500L
+        else -> null
+    }
+
     /** whether iOS may start PiP by itself when the app goes to the background */
     fun autoPip(pipOnLeave: Boolean): Boolean = pipOnLeave
 

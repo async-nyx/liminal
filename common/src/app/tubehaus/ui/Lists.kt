@@ -198,6 +198,13 @@ fun <T> rememberPager(key: Any?, first: suspend () -> Page<T>, more: suspend (St
 object ListCache {
     val pages = app.liminal.core.ScreenCache<Any, Pager<*>>(16, 10 * 60_000L) { app.tubehaus.engine.Sys.nowMs() }
     val scrolls: MutableMap<Any, Pair<Int, Int>> = Capped(48)
+    /** the grids on screen now: their place is in [scrolls] only once they are left */
+    internal val showing = HashMap<Any, LazyGridState>()
+    /** where the lists named by text are scrolled to, those on screen included */
+    fun positions(): Map<String, Pair<Int, Int>> = buildMap {
+        for ((k, at) in scrolls) if (k is String) put(k, at)
+        for ((k, st) in showing) if (k is String) put(k, st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset)
+    }
     val inflight = app.liminal.core.Inflight<Any>()
     /** when each list's last load failed: a visit within [app.liminal.core.Visit.RETRY_MS] shows the error, no new request */
     private val failedAt = HashMap<Any, Long>()
@@ -251,7 +258,13 @@ fun <T> rememberCachedPager(key: Any, first: suspend () -> Page<T>, more: suspen
 @Composable
 fun rememberCachedGridState(key: Any): LazyGridState {
     val st = remember(key) { val at = ListCache.scrolls[key]; LazyGridState(at?.first ?: 0, at?.second ?: 0) }
-    DisposableEffect(key, st) { onDispose { ListCache.scrolls[key] = st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset } }
+    DisposableEffect(key, st) {
+        ListCache.showing[key] = st
+        onDispose {
+            ListCache.scrolls[key] = st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset
+            if (ListCache.showing[key] === st) ListCache.showing.remove(key)
+        }
+    }
     return st
 }
 

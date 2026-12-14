@@ -59,6 +59,7 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
     var songBlur by remember { mutableStateOf(Perf.Fix.songBlur) }
     var parallel by remember { mutableStateOf(Perf.Fix.parallelRendering) }
     var playLane by remember { mutableStateOf(Perf.Fix.playLane) }
+    var audioOnly by remember { mutableStateOf(Perf.Fix.audioOnly) }
     // the summary on screen is redrawn only while something records, and only every few seconds
     LaunchedEffect(recording, heating) { while (recording || heating) { delay(3000); tick++; recording = Perf.recording; heating = Perf.heating } }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -99,6 +100,9 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
                 }
                 Toggle("Own engine for the video", "L. Off: the streams wait behind every other engine call, as before", playLane) {
                     playLane = it; Perf.Fix.playLane = it; Perf.saveFlags()
+                }
+                Toggle("Sound only with the screen off", "A. Off: the video's list at 480p, as before", audioOnly) {
+                    audioOnly = it; Perf.Fix.audioOnly = it; Perf.saveFlags()
                 }
                 Spacer(Modifier.height(8.dp))
                 // memory is walked once per opening, not each second: the summary refreshes on the main thread

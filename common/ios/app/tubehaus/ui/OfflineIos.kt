@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.liminal.core.DownloadResume
 import app.tubehaus.data.JsonFile
+import kotlinx.serialization.Serializable
 import app.tubehaus.engine.Net
 import app.tubehaus.engine.ServerVideo
 import app.tubehaus.engine.Stream
@@ -41,6 +43,15 @@ import platform.Foundation.NSValue
 import platform.AVFoundation.CMTimeRangeValue
 import platform.darwin.NSObject
 
+/** a download on its way, kept on the device so it goes on after the app is closed */
+@Serializable
+data class Pending(val id: String, val title: String, val author: String, val channelId: String, val lengthSec: Int, val maxHeight: Int, val tries: Int = 1) {
+    fun video() = Video(id, title, author, channelId, lengthSec)
+}
+
+@Serializable
+data class PendingIndex(val items: Map<String, Pending> = emptyMap())
+
 /**
  * Videos saved on the iPad to watch without internet. iOS plays YouTube's HLS stream, so it is
  * saved the way Apple does it (AVAssetDownloadURLSession: a .movpkg that AVPlayer opens like the
@@ -75,6 +86,10 @@ class Offline(private val app: AppState) {
     /** what answers a second try's list requests: kept here while it runs, as AVFoundation holds it weakly */
     private val loaders = HashMap<String, Any>()
 
+    private val waiting = JsonFile(app.platform.dataDir / "offline-pending.json", PendingIndex.serializer(), PendingIndex(), io)
+    /** ids the user cancelled: iOS reports those the same way as tasks it cancelled itself */
+    private val cancelled = HashSet<String>()
+
     private val delegate = Delegate(this)
     private val session: AVAssetDownloadURLSession by lazy {
         val config = NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier("app.liminal.ios.downloads")
@@ -82,8 +97,44 @@ class Offline(private val app: AppState) {
     }
 
     init {
-        // downloads left from an earlier run have lost their titles: drop them
-        session.getAllTasksWithCompletionHandler { list -> list?.forEach { (it as? NSURLSessionTask)?.cancel() } }
+        // downloads left from an earlier run: taken up again where iOS still has them, else started again
+        session.getAllTasksWithCompletionHandler { list ->
+            val tasksThere = list.orEmpty().mapNotNull { it as? AVAssetDownloadTask }
+            app.scope.launch { takeUp(tasksThere) }
+        }
+    }
+
+    private fun takeUp(there: List<AVAssetDownloadTask>) {
+        val byId = there.mapNotNull { t -> t.taskDescription?.let { it to t } }.toMap()
+        // ids this run has started itself are left alone
+        val before = waiting.value.items.filterKeys { it !in tasks && it !in pending }
+        val plan = DownloadResume.plan(before.mapValues { it.value.tries }, byId.keys - tasks.keys, index.value.items.keys)
+        plan.cancel.forEach { byId[it]?.cancel() }
+        plan.drop.forEach(::forget)
+        for (id in plan.adopt) {
+            val p = before.getValue(id)
+            tasks[id] = byId.getValue(id)
+            pending[id] = p.video()
+            progress[id] = 0f
+            asked[id] = p.maxHeight
+            byId.getValue(id).resume()
+        }
+        for (id in plan.restart) {
+            val p = before.getValue(id)
+            start(p.video(), p.maxHeight)
+            remember(p.video(), p.maxHeight, p.tries + 1)
+        }
+    }
+
+    private fun remember(v: Video, maxHeight: Int, tries: Int) {
+        waiting.update { it.copy(items = it.items + (v.id to Pending(v.id, v.title, v.author, v.channelId, v.lengthSec, maxHeight, tries))) }
+        waiting.flushNow()
+    }
+
+    private fun forget(id: String) {
+        if (id !in waiting.value.items) return
+        waiting.update { it.copy(items = it.items - id) }
+        waiting.flushNow()
     }
 
     fun has(id: String) = id in index.value.items
@@ -115,6 +166,8 @@ class Offline(private val app: AppState) {
         val most = if (audioOnly) 144 else maxHeight
         progress[v.id] = 0f
         pending[v.id] = v
+        cancelled -= v.id
+        remember(v, most, 1)
         app.toast(tr("Downloading: {t}").replace("{t}", v.title))
         app.scope.launch {
             try {
@@ -131,6 +184,7 @@ class Offline(private val app: AppState) {
                 startTask(v.id, asset, s.title.ifEmpty { v.title }, pick?.second)
             } catch (e: Exception) {
                 finish(v.id)
+                forget(v.id)
                 app.toast(tr("Couldn't download: {e}").replace("{e}", e.message ?: e.toString()))
             }
         }
@@ -191,6 +245,8 @@ class Offline(private val app: AppState) {
     }
 
     fun cancel(id: String) {
+        cancelled += id
+        forget(id)
         tasks[id]?.cancel() ?: finish(id)
     }
 
@@ -219,8 +275,13 @@ class Offline(private val app: AppState) {
     }
 
     internal fun done(id: String, error: NSError?) {
-        val v = pending[id]
+        val v = pending[id] ?: waiting.value.items[id]?.video()
         val rel = places[id]
+        // iOS cancelled it (the app was swiped away): kept, and started again at the next launch
+        if (error != null && DownloadResume.keepAfterError(error.code, id in cancelled)) {
+            rel?.let { NSFileManager.defaultManager.removeItemAtPath(absolute(it), error = null) }
+            return finish(id)
+        }
         // YouTube's list failed (on some fresh uploads its H.264 and audio lists answer 404, while the
         // MP4 files are fine): once more from lists made here. Cancelled (-999) ends as before.
         if (error != null && error.code != -999L && v != null && id !in bridged && OfflineBridge.make != null) {
@@ -244,6 +305,7 @@ class Offline(private val app: AppState) {
             rel?.let { NSFileManager.defaultManager.removeItemAtPath(absolute(it), error = null) }
             app.toast(tr("Couldn't download: {e}").replace("{e}", error.localizedDescription))
         }
+        forget(id)
         finish(id)
     }
 

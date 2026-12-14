@@ -142,6 +142,22 @@ class WebSabr : SabrHost {
         return w
     }
 
+    /** on the main thread; not while the view is being made or a question to it is open */
+    override fun release(): Boolean {
+        val w = web ?: return false
+        if (!lock.tryLock()) return false
+        try {
+            if (lockedReply { replies.isNotEmpty() }) return false
+            web = null
+            w.configuration.userContentController.removeScriptMessageHandlerForName("thHost")
+            w.stopLoading()
+            w.removeFromSuperview()
+            return true
+        } finally {
+            lock.unlock()
+        }
+    }
+
     private fun q(s: String) = JsonPrimitive(s).toString()
 
     /** calls a page function that answers with a promise of text */

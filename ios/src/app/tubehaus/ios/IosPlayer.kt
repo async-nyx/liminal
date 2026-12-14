@@ -71,6 +71,14 @@ import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVURLAsset
 import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
+import platform.AVFoundation.AVPlayerRateDidChangeNotification
+import platform.AVFoundation.externalPlaybackActive
+import platform.AVFoundation.loadValuesAsynchronouslyForKeys
+import platform.AVFoundation.playable
+import platform.UIKit.UIBackgroundTaskInvalid
+import app.liminal.core.AudioRendition
+import app.tubehaus.engine.Sys
+import kotlinx.coroutines.CompletableDeferred
 import platform.AVFoundation.AVPlayerLayer
 import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
 import platform.AVFoundation.AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
@@ -132,6 +140,15 @@ class IosPlayer : VideoPlayer {
     /** the original audio is chosen once per video, as soon as AVPlayer has read the list */
     private var audioPicked = false
     private var heightsJob: Job? = null
+    /** the master list of the stream playing, read once: the quality menu and the sound-only list both come from it */
+    private var master: Pair<String, String>? = null
+    /** what is playing is the sound-only list, not the video's own */
+    private var soundOnly = false
+    private var soundJob: Job? = null
+    /** the video whose sound-only list did not play: its full list is kept for it */
+    private var soundFailed: String? = null
+    /** play was asked for and not taken back: what a new item does once it is in place */
+    private var wantPlaying = false
     private var capsJob: Job? = null
     private var cues by mutableStateOf<List<Cue>>(emptyList())
     /** Settings → caption size (%), background (% opacity) and position (0 bottom, 1 higher, 2 top) (#54) */
@@ -183,25 +200,18 @@ class IosPlayer : VideoPlayer {
     }
 
     private var ticker: Job? = null
-    /** reads AVPlayer while there is something to read; nothing wakes up once the video is closed */
+    /** reads AVPlayer while there is something that changes by itself ([PlaybackPolicy.tickMs]), then stops */
     private fun startTicking() {
         ticker?.cancel()
         ticker = scope.launch {
             while (true) {
                 app.tubehaus.perf.Perf.span("player.tick") { tick() }
-                delay(pace())
+                val s = st.value
+                delay(PlaybackPolicy.tickMs(!s.firstFrame || startAt >= 0, s.error != null, s.playing, s.buffering, background) ?: break)
             }
         }
     }
 
-    /** fast until the picture is there (the resume point and the poster wait on it), slow when little can change */
-    private fun pace(): Long = when {
-        !st.value.firstFrame || startAt >= 0 -> if (st.value.error == null && !background) 30L else 500L
-        st.value.playing && !background -> 250L
-        st.value.playing -> 500L
-        // paused: nothing moves by itself
-        else -> 1000L
-    }
     private var background = false
 
     // Liminal (S-01): background play without picture in picture, and audio interruptions
@@ -226,6 +236,8 @@ class IosPlayer : VideoPlayer {
         c.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, q) { _ -> left() }
         c.addObserverForName(UIApplicationWillEnterForegroundNotification, null, q) { _ -> back() }
         c.addObserverForName(AVAudioSessionInterruptionNotification, null, q) { n -> interrupted(n?.userInfo) }
+        // the picture-in-picture window and AirPlay change the rate without asking the app
+        c.addObserverForName(AVPlayerRateDidChangeNotification, av, q) { _ -> if (stream != null) startTicking() }
         c.addObserverForName(AVAudioSessionRouteChangeNotification, null, q) { n ->
             val reason = (n?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? NSNumber)?.longValue ?: 0L
             // headphones unplugged or Bluetooth gone: AVPlayer stops; the controls must say so too
@@ -240,8 +252,10 @@ class IosPlayer : VideoPlayer {
             PlaybackPolicy.Leave.AUDIO_ONLY -> {
                 picture.detach()
                 detached = true
-                capForSound()
+                wantPlaying = true
                 if (av.rate == 0f) go(opts.speed)
+                // AirPlay shows the picture on the other screen: nothing is taken from it
+                if (!av.externalPlaybackActive) { capForSound(); toSoundOnly() }
             }
             PlaybackPolicy.Leave.PAUSE -> pause()
             PlaybackPolicy.Leave.PIP, PlaybackPolicy.Leave.NOTHING -> {}
@@ -251,7 +265,111 @@ class IosPlayer : VideoPlayer {
     private fun back() {
         background = false
         if (detached) { picture.attach(av); detached = false }
-        uncap()
+        soundJob?.cancel()
+        // a song has no picture on screen: it goes on as it is
+        if (soundOnly && !opts.audioOnly) toVideo() else uncap()
+        // a video still being made ready when the app came back has no item yet
+        if (av.currentItem == null) stream?.let { putVideo(it, maxOf(0, startAt)) }
+        if (stream != null) startTicking()
+    }
+
+    private fun soundOnlyFits(s: Stream): Boolean = app.tubehaus.perf.Perf.Fix.audioOnly && (detached || opts.audioOnly) && !s.live &&
+        s.hls?.startsWith(YOUTUBE_HLS) == true && soundFailed != s.id && !av.externalPlaybackActive
+
+    /** the master list of [s], asked for once */
+    private suspend fun masterOf(s: Stream): String? {
+        val url = s.hls ?: return null
+        master?.takeIf { it.first == url }?.let { return it.second }
+        val text = runCatching { Net.get(url) }.getOrNull() ?: return null
+        master = url to text
+        return text
+    }
+
+    /**
+     * With the screen off, only the sound's own list is played, so no picture is fetched or decoded. It is
+     * made ready first and then put in at the same place; if there is none, or it cannot be read, the video's
+     * list stays, asked at 480p ([capForSound]).
+     */
+    private fun toSoundOnly() {
+        val s = stream ?: return
+        if (soundOnly || !soundOnlyFits(s)) return
+        soundJob?.cancel()
+        soundJob = scope.launch {
+            val began = Sys.nowMs()
+            val ui = UIApplication.sharedApplication
+            // the gap between the two must not be where iOS puts the app to sleep
+            var task = UIBackgroundTaskInvalid
+            fun over() { if (task != UIBackgroundTaskInvalid) { ui.endBackgroundTask(task); task = UIBackgroundTaskInvalid } }
+            task = ui.beginBackgroundTaskWithExpirationHandler { over() }
+            try {
+                val item = withTimeoutOrNull(8_000) { soundItem(s) }
+                if (stream !== s || !soundOnlyFits(s)) return@launch
+                if (item == null) {
+                    app.tubehaus.perf.Perf.note("sound only: no list of its own, the video's stays")
+                    // a new video has nothing in place yet
+                    if (av.currentItem == null) putVideo(s, maxOf(0, startAt))
+                    return@launch
+                }
+                val at = av.currentItem?.let { av.currentTime() } ?: CMTimeMake(maxOf(0, startAt), 1000)
+                item.seekToTime(at)
+                startAt = -1
+                soundOnly = true
+                put(item)
+                if (wantPlaying) go(opts.speed) else av.pause()
+                startTicking()
+                app.tubehaus.perf.Perf.note("sound only: in place after ${Sys.nowMs() - began} ms")
+                delay(3_000)
+            } finally {
+                over()
+            }
+        }
+    }
+
+    /** the sound's list of [s] as an item AVPlayer can start at once, or null */
+    private suspend fun soundItem(s: Stream): AVPlayerItem? {
+        val hls = s.hls ?: return null
+        val text = masterOf(s) ?: return null
+        val audio = s.audio.firstOrNull { it.audioContent == "original" } ?: s.audio.firstOrNull { it.audioDefault && it.audioLang != null }
+        val url = AudioRendition.pick(text, hls, audio?.audioLang) ?: return null
+        val asset = AVURLAsset(uRL = NSURL(string = url), options = null)
+        val ready = CompletableDeferred<Unit>()
+        asset.loadValuesAsynchronouslyForKeys(listOf("playable")) { ready.complete(Unit) }
+        ready.await()
+        if (!asset.playable) return null
+        return AVPlayerItem(asset = asset).also { it.preferredForwardBufferDuration = ahead() }
+    }
+
+    /** back from the sound alone to the video, at the same place and the quality chosen */
+    private fun toVideo() {
+        soundOnly = false
+        val s = stream ?: return
+        val at = if (av.currentItem == null) maxOf(0, startAt) else (secs(av.currentTime()) * 1000).toLong()
+        putVideo(s, at)
+        startTicking()
+    }
+
+    /** the video's own list at [atMs]; playing goes on as it was */
+    private fun putVideo(s: Stream, atMs: Long) {
+        val hls = s.hls ?: return
+        val item = videoItem(hls)
+        limit(item, st.value.height.takeIf { it > 0 } ?: opts.maxHeight)
+        item.preferredForwardBufferDuration = ahead()
+        if (s.live) { item.configuredTimeOffsetFromLive = CMTimeMake(8_000, 1000); item.automaticallyPreservesTimeOffsetFromLive = true }
+        else if (atMs > 0) item.seekToTime(CMTimeMake(atMs, 1000))
+        startAt = -1
+        soundOnly = false
+        audioPicked = false
+        put(item)
+        // the poster covers the black until the picture is there
+        st.update { it.copy(firstFrame = false) }
+        if (wantPlaying) go(opts.speed) else av.pause()
+    }
+
+    /** from the connected server, the list and every piece need its login */
+    private fun videoItem(hls: String): AVPlayerItem {
+        val headers = ServerVideo.headersFor(hls)
+        return if (headers == null) AVPlayerItem(uRL = NSURL(string = hls))
+        else AVPlayerItem(asset = AVURLAsset(uRL = NSURL(string = hls), options = mapOf<Any?, Any>("AVURLAssetHTTPHeaderFieldsKey" to headers)))
     }
 
     /** the picture's size asked for before the app left, while only the sound is heard */
@@ -328,6 +446,17 @@ class IosPlayer : VideoPlayer {
             go(opts.speed)
         }
         val itemFailed = item.status == AVPlayerItemStatusFailed
+        if (itemFailed && soundOnly) {
+            // the sound's list failed: the video's again, at 480p
+            soundFailed = stream?.id
+            val s = stream ?: return
+            val at = st.value.positionMs
+            soundOnly = false
+            putVideo(s, at)
+            capForSound()
+            app.tubehaus.perf.Perf.note("sound only: its list failed, the video's stays")
+            return
+        }
         // the picture is on screen; or, with no layer showing it, the clock has run past where it started
         val shown = st.value.firstFrame || (startAt < 0 && item.status == AVPlayerItemStatusReadyToPlay &&
             (picture.ready() || (playing && pos * 1000 > opts.startMs + 500)))
@@ -414,28 +543,35 @@ class IosPlayer : VideoPlayer {
             st.value = PlayerState(videoId = s.id, error = "This video has no stream the iPad can play")
             return
         }
-        // from the connected server, the list and every piece need its login
-        val headers = ServerVideo.headersFor(hls)
-        val item = if (headers == null) AVPlayerItem(uRL = NSURL(string = hls))
-            else AVPlayerItem(asset = AVURLAsset(uRL = NSURL(string = hls), options = mapOf<Any?, Any>("AVURLAssetHTTPHeaderFieldsKey" to headers)))
-        limit(item, o.maxHeight)
-        item.preferredForwardBufferDuration = ahead(o.speed)
-        // live: 8 s behind the edge (two segments), kept there
-        if (s.live) { item.configuredTimeOffsetFromLive = CMTimeMake(8_000, 1000); item.automaticallyPreservesTimeOffsetFromLive = true }
-        put(item)
-        audioPicked = false
+        soundJob?.cancel()
+        soundOnly = false
+        wantPlaying = o.autoplay
         startAt = o.startMs
         st.value = PlayerState(videoId = s.id, buffering = true, positionMs = o.startMs, durationMs = s.lengthSec * 1000L,
             speed = o.speed, captions = o.captions, firstFrame = false)
         app.tubehaus.perf.Perf.openStep(s.id, "load")
+        if (soundOnlyFits(s)) {
+            // a song, or the next of the queue with the screen off: no picture is asked for at all
+            av.replaceCurrentItemWithPlayerItem(null)
+            capped = null
+            toSoundOnly()
+        } else {
+            val item = videoItem(hls)
+            limit(item, o.maxHeight)
+            item.preferredForwardBufferDuration = ahead(o.speed)
+            // live: 8 s behind the edge (two segments), kept there
+            if (s.live) { item.configuredTimeOffsetFromLive = CMTimeMake(8_000, 1000); item.automaticallyPreservesTimeOffsetFromLive = true }
+            put(item)
+            audioPicked = false
+            if (o.autoplay) go(o.speed) else av.pause()
+        }
         startTicking()
-        if (o.autoplay) go(o.speed) else av.pause()
         // the qualities on offer, from the HLS master list
         heightsJob?.cancel()
         heightsJob = scope.launch {
             // AVPlayer fetches the same list to start: the quality menu's copy waits for the picture
             withTimeoutOrNull(8_000) { st.first { it.firstFrame } }
-            val text = runCatching { Net.get(hls) }.getOrNull() ?: return@launch
+            val text = masterOf(s) ?: return@launch
             st.update { it.copy(heights = heights(text)) }
             delay(8_000)
             accessNote()
@@ -474,11 +610,14 @@ class IosPlayer : VideoPlayer {
     override fun play() {
         if (st.value.ended) av.seekToTime(CMTimeMake(0, 1000))
         AVAudioSession.sharedInstance().setActive(true, error = null)
+        wantPlaying = true
         go(opts.speed)
         st.update { it.copy(playing = true, ended = false) }
+        startTicking()
     }
 
     override fun pause() {
+        wantPlaying = false
         av.pause()
         st.update { it.copy(playing = false) }
     }
@@ -487,6 +626,7 @@ class IosPlayer : VideoPlayer {
         val to = ms.coerceAtLeast(0)
         if (startAt >= 0) startAt = to else av.seekToTime(CMTimeMake(to, 1000))
         st.update { it.copy(positionMs = to, ended = false) }
+        if (stream != null) startTicking()
     }
 
     override fun setSpeed(x: Float) {
@@ -547,6 +687,10 @@ class IosPlayer : VideoPlayer {
 
     override fun stop() {
         ticker?.cancel()
+        soundJob?.cancel()
+        soundOnly = false
+        wantPlaying = false
+        master = null
         av.pause()
         av.replaceCurrentItemWithPlayerItem(null)
         capped = null

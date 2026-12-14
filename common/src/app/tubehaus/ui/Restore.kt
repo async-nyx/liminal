@@ -1,0 +1,90 @@
+package app.tubehaus.ui
+
+import app.liminal.core.RestoreCodec
+import app.tubehaus.engine.Sys
+import app.tubehaus.engine.Video
+import okio.FileSystem
+
+/**
+ * The place the app was left at, written when it leaves the screen and read at a cold start: the open tab and
+ * its pages, how far the lists were scrolled, and the video with its position (which comes back paused).
+ */
+object Restore {
+    private fun file(app: AppState) = app.platform.dataDir / "restore.txt"
+
+    fun save(app: AppState) {
+        val out = ArrayList<List<String>>()
+        app.stack.forEach { s -> record(s)?.let { out += listOf("screen") + it } }
+        val pb = app.playback
+        val v = pb.video
+        if (v != null && !pb.music) {
+            val pos = app.player.state.value.positionMs / 1000
+            out += listOf("video", v.id, v.title, v.author, v.channelId, v.lengthSec.toString(), pos.toString(), if (app.current is Screen.Watch) "page" else "mini")
+        }
+        ListCache.positions().forEach { (k, at) -> out += listOf("scroll", k, at.first.toString(), at.second.toString()) }
+        runCatching { FileSystem.SYSTEM.write(file(app)) { writeUtf8(RestoreCodec.encode(Sys.nowMs(), out)) } }
+    }
+
+    /** once, at a start with nothing else asked for */
+    fun apply(app: AppState) {
+        val path = file(app)
+        val text = runCatching { FileSystem.SYSTEM.read(path) { readUtf8() } }.getOrNull() ?: return
+        // gone before it is used: a page that crashes the app must not come back every time
+        runCatching { FileSystem.SYSTEM.delete(path) }
+        val records = RestoreCodec.decode(text, Sys.nowMs()) ?: return
+        records.filter { it[0] == "scroll" && it.size == 4 }.forEach {
+            ListCache.scrolls[it[1]] = (it[2].toIntOrNull() ?: 0) to (it[3].toIntOrNull() ?: 0)
+        }
+        val screens = records.filter { it[0] == "screen" }.mapNotNull { screen(it.drop(1)) }
+        val video = records.firstOrNull { it[0] == "video" && it.size == 8 }
+        if (screens.isNotEmpty()) {
+            app.stack.clear()
+            app.stack.addAll(screens.filter { it !is Screen.Watch })
+            if (app.stack.isEmpty()) app.stack.add(Screen.Home)
+        }
+        if (video != null) {
+            val v = Video(video[1], video[2], video[3], video[4], video[5].toIntOrNull() ?: 0)
+            app.playback.restore(v, video[6].toLongOrNull() ?: 0)
+            if (video[7] == "page") app.stack.add(Screen.Watch(v.id))
+        }
+    }
+
+    private fun record(s: Screen): List<String>? = when (s) {
+        Screen.Home -> listOf("Home")
+        Screen.Subs -> listOf("Subs")
+        Screen.Library -> listOf("Library")
+        Screen.Music -> listOf("Music")
+        Screen.History -> listOf("History")
+        Screen.Playlists -> listOf("Playlists")
+        Screen.Downloads -> listOf("Downloads")
+        Screen.Settings -> listOf("Settings")
+        is Screen.SettingsPage -> listOf("SettingsPage", s.key)
+        is Screen.Topic -> listOf("Topic", s.key)
+        is Screen.Search -> listOf("Search", s.query)
+        is Screen.Channel -> listOf("Channel", s.id, s.name)
+        is Screen.Playlist -> listOf("Playlist", s.id, s.title, s.seed)
+        is Screen.Local -> listOf("Local", s.key)
+        else -> null
+    }
+
+    private fun screen(f: List<String>): Screen? {
+        fun a(i: Int) = f.getOrElse(i) { "" }
+        return when (a(0)) {
+            "Home" -> Screen.Home
+            "Subs" -> Screen.Subs
+            "Library" -> Screen.Library
+            "Music" -> Screen.Music
+            "History" -> Screen.History
+            "Playlists" -> Screen.Playlists
+            "Downloads" -> Screen.Downloads
+            "Settings" -> Screen.Settings
+            "SettingsPage" -> Screen.SettingsPage(a(1))
+            "Topic" -> Screen.Topic(a(1))
+            "Search" -> Screen.Search(a(1))
+            "Channel" -> Screen.Channel(a(1), a(2))
+            "Playlist" -> Screen.Playlist(a(1), a(2), a(3))
+            "Local" -> Screen.Local(a(1))
+            else -> null
+        }
+    }
+}

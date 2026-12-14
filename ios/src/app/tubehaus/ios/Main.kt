@@ -36,6 +36,9 @@ import androidx.compose.ui.window.ComposeUIViewController
 import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
 import app.tubehaus.data.Store
 import app.tubehaus.engine.Engine
+import app.tubehaus.engine.Sabr
+import app.tubehaus.engine.Clients
+import app.tubehaus.ui.Streams
 import app.tubehaus.patch.TubePatch
 import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
@@ -47,6 +50,7 @@ import app.tubehaus.ui.playerKey
 import app.tubehaus.ui.PerfCount
 import app.tubehaus.perf.Perf
 import app.tubehaus.ui.Energy
+import app.tubehaus.ui.Restore
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
@@ -62,7 +66,7 @@ import platform.UIKit.UIViewController
  * The app, for the Swift side (ios/app/App.swift): one Compose screen in a view controller.
  * [hideBars] is called with true in full screen, when the status bar and the home indicator should go.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, kotlin.native.runtime.NativeRuntimeApi::class)
 fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     val platform = IosPlatform()
     // Liminal (Phase 3.3): the performance recorder of test builds, and its switches, before the first screen
@@ -70,18 +74,23 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     platform.hideBars = hideBars
     val state = AppState(platform, Store(platform.dataDir))
     app = state
+    // Phase 3.5: back where it was left, unless a link or the CI asks for something else
+    if (shared == null && NSProcessInfo.processInfo.arguments.none { it.toString() == "-open" || it.toString() == "-stress" }) Restore.apply(state)
     shared?.let { shared = null; openShared(it) }
     // Control Center and the lock screen: what plays and its buttons
     MediaControls(state).start()
+    // downloads that were on their way when the app last closed (made here: nothing else asks for them at start)
+    if (platform.canDownload) state.offline
     val center = NSNotificationCenter.defaultCenter
     // written to disk before iOS may end the app; synced when it comes back
     center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.store.flush()
+        Restore.save(state)
         Energy.away = true
         Perf.mark("background")
         Perf.background()
         // Phase 3.5: nothing playing, so the video's engine can go until the next video
-        if (!platform.player.state.value.playing) Engine.trim(warning = false)
+        if (!platform.player.state.value.playing) { Engine.trim(warning = false); releaseSabr(state) }
     }
     center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         Energy.away = false
@@ -92,6 +101,9 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     center.addObserverForName(UIApplicationDidReceiveMemoryWarningNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.onMemoryPressure()
         Engine.trim(warning = true)
+        releaseSabr(state)
+        // what was just dropped is collected now, not at the collector's next turn
+        kotlin.native.runtime.GC.schedule()
         Perf.note("memory warning")
     }
     // Phase 3.5: hot or saving power, work nobody asked for waits
@@ -158,6 +170,13 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
             App(state)
         }
     }.also { platform.root = it }
+}
+
+/** the hidden web view goes when neither the video open nor a download is served through it */
+private fun releaseSabr(state: AppState) {
+    val client = Clients.WEB_SABR.name
+    if (state.playback.stream?.client == client || state.offline.pending.isNotEmpty() || Streams.busy) return
+    if (Sabr.release()) { Streams.forgetClient(client); Perf.note("sabr web view released") }
 }
 
 /**
