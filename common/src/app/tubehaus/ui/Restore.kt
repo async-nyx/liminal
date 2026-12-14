@@ -33,7 +33,11 @@ object Restore {
             }
         }
         ListCache.positions().forEach { (k, at) -> out += listOf("scroll", k, at.first.toString(), at.second.toString()) }
-        runCatching { FileSystem.SYSTEM.write(file(app)) { writeUtf8(RestoreCodec.encode(Sys.nowMs(), out)) } }
+        runCatching {
+            // on a new install nothing may have been saved yet, so the folder is made here
+            FileSystem.SYSTEM.createDirectories(app.platform.dataDir)
+            FileSystem.SYSTEM.write(file(app)) { writeUtf8(RestoreCodec.encode(Sys.nowMs(), out)) }
+        }
     }
 
     /** once, at a start with nothing else asked for */

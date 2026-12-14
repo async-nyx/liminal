@@ -30,7 +30,7 @@ Tốc độ, nhiệt, pin, RAM không được tính là VERIFIED nếu chỉ đ
 | 16 | Seek và buffering | IMPLEMENTED (chỉ instrumentation mới) |
 | 17 | Tốc độ tải | BLOCKED |
 | 18 | Resume download | IMPLEMENTED (kế hoạch khôi phục: VERIFIED) |
-| 19 | Khôi phục trạng thái | IMPLEMENTED (định dạng lưu: VERIFIED) |
+| 19 | Khôi phục trạng thái | VERIFIED trong Playground; trên iPhone: chưa |
 | 20 | Chi phí và độ phủ diagnostics | IMPLEMENTED (recorder tắt mặc định: VERIFIED) |
 
 ## 01. CPU workload
@@ -144,7 +144,7 @@ Tốc độ, nhiệt, pin, RAM không được tính là VERIFIED nếu chỉ đ
 - **Giải pháp:** lưu khi xuống nền: tab và các trang, vị trí cuộn, video hoặc hàng đợi nhạc cùng tiến độ. Mở lại trong 24 giờ: về đúng chỗ, media ở trạng thái tạm dừng.
 - **Giới hạn:** feed Home được tải mới nên vị trí cuộn chỉ gần đúng; vài trang (Stats, Album, Artist…) không khôi phục.
 - **Code:** `RestoreCodec.kt`, `Restore.kt`, `Lists.kt`, `Playback.kt`, `Main.kt`.
-- **Test:** `RestoreCodecTest` (3). `Restore.kt` chưa có test chạy đầu-cuối.
+- **Test:** `RestoreCodecTest` (3); `gradlew :playground:restoreTest` lưu rồi mở lại trong một app state mới (7 kiểm tra). Test này bắt được lỗi không ghi được file khi thư mục dữ liệu chưa có; đã sửa. Trên máy còn phải xem: iOS đóng app rồi mở lại.
 
 ## 20. Chi phí và độ phủ diagnostics
 - **Hiện trạng:** recorder chỉ chạy khi bấm, tự dừng, in ra thời gian của chính nó.
@@ -153,7 +153,15 @@ Tốc độ, nhiệt, pin, RAM không được tính là VERIFIED nếu chỉ đ
 - **Test:** static test `theRecorderRunsOnlyWhenAskedForFromItsPanel`. Trên máy: `the recorder's own time`; so Record bật và tắt.
 - **Không đo được trên máy này:** GPU time theo khung hình và stutter ở render server (cần Instruments); MetricKit chỉ có dữ liệu sau khoảng một ngày.
 
-## Còn lại trước khi đề xuất build
-1. Phiên UI commit xong, rồi chạy lại toàn bộ test và cross-compile trên cây cuối.
-2. Chạy thử `Restore` đầu-cuối trong Playground (đang chờ vì phiên UI sửa `playground/`).
-3. Sau đó chỉ còn các mục BLOCKED cần iPhone.
+## Trạng thái cây mã nguồn
+Phần UI (a0179c98) và phần hiệu năng đã commit trên `liminal/ui-3.4`. Trên cây cuối: `:verify:test`, cross-compile iosArm64 và `:playground:restoreTest` đều qua. Chưa link framework, chưa chạy trên simulator hay iPhone (chỉ CI làm được).
+
+## Việc trên laptop
+Không còn mục nào tôi biết là làm được mà chưa làm. Các mục BLOCKED cần iPhone. Các mục IMPLEMENTED cần iPhone để thành VERIFIED.
+
+## Thứ tự đo khi có IPA
+1. Cài đè (không xoá app), kiểm tra mở được và dữ liệu còn.
+2. Chức năng: nghe nền (khoá máy, chuyển bài), mở lại app, chế độ nhạc, tải rồi vuốt tắt app.
+3. Record: Home, tìm kiếm, mở video, cuộn, mini player; Export.
+4. Heat test: phát khi khoá máy 30 phút; tạm dừng 10 phút (đọc `wakeups`).
+5. So công tắc A, L, B, P khi số đo chỉ ra cần.

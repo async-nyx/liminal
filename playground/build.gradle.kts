@@ -83,6 +83,13 @@ tasks.register<JavaExec>("shots") {
     jvmArgs("-Djava.awt.headless=true", "-Xmx1024m")
 }
 
+// Phase 3.5: the state written on leaving the app comes back in a new one (headless, offline)
+tasks.register<JavaExec>("restoreTest") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("app.liminal.playground.RestoreTest")
+    jvmArgs("-Djava.awt.headless=true")
+}
+
 // Hot Reload's recompiler starts `cmd /c gradlew.bat` in the project folder. With
 // NoDefaultCurrentDirectoryInExePath set (some shells and agents set it), cmd doesn't look in the current
 // folder and auto-reload never runs. Development only: the playground's own run tasks clear it.
