@@ -170,8 +170,18 @@ Không làm lại audit Phase 3.0–3.2. Phạm vi: các commit sau bản đang 
 | Keychain | Không đổi; file khôi phục không chứa settings hay secret |
 | Dependencies | Không thêm thư viện vào app |
 
-Còn mở: Gradle `verification-metadata.xml` vẫn chưa có (hoãn từ 3.1, phải tạo trên macOS). Gói tải dở và danh sách đang tải nằm trong bộ nhớ app, có trong bản sao lưu thiết bị.
+Gói tải dở và danh sách đang tải nằm trong bộ nhớ app, có trong bản sao lưu thiết bị.
 
 ### Thời gian build CI
 
 Lần build gần nhất: job IPA 40 phút, trong đó link release Kotlin/Native 37 phút (LTO, object files, tối ưu module, devirtualization). Cache `~/.konan` và Gradle đã bật. Cách rút ngắn đáng kể duy nhất là giảm tối ưu, làm số đo hiệu năng trên máy mất ý nghĩa, nên **không đổi workflow**. Tiết kiệm bằng cách gộp thay đổi vào một lần build.
+
+## Trước IPA: kiểm chứng thư viện, mặc định PiP, đo lường
+
+**Gradle dependency verification** (`gradle/verification-metadata.xml`, keyring trong repo, không gọi key server):
+- Thư viện có chữ ký được kiểm bằng 17 khóa PGP, mỗi khóa chỉ cho nhóm thư viện của nó. Khóa Kotlin khớp fingerprint JetBrains công bố (`2FBA 29D0 … 9A87`, khóa con `6F538074…`); bản Kotlin/Native cho macOS do cùng khóa ký.
+- 89 artifact không kiểm được chữ ký (chủ yếu `androidx`: khóa không có trên key server) được ghim SHA-256; cả 89 khớp bản tải lại từ kho phát hành và file checksum đặt cạnh.
+- Giới hạn: 16 khóa còn lại lấy từ key server ở lần tạo đầu (tin lần đầu); chưa đối chiếu với trang công bố của từng dự án. File tạo trên Windows: nếu runner macOS cần thêm artifact, build sẽ dừng sớm và báo tên, không tự tin thêm.
+- Thử: build strict qua; sửa một checksum thì build bị chặn.
+
+**PiP khi rời app** mặc định tắt; lựa chọn đã lưu được giữ. **Diagnostics** thêm nút Snapshot (đọc một lần, không timer), số byte và kích thước hình của item chỉ âm thanh, Record tối đa 30 phút.

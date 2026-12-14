@@ -149,7 +149,7 @@ object PerfProbe {
         var lastCpu = cpuMicros()
         var lastWall = Perf.nanos()
         var lastEpoch = gc()?.first ?: -1L
-        val until = lastWall + (if (heatOnly) 30 else 10) * 60_000_000_000L
+        val until = lastWall + 30 * 60_000_000_000L
         var seconds = 0
         while (currentCoroutineContext().isActive) {
             delay(every * 1000L)
@@ -231,6 +231,14 @@ object PerfProbe {
             byName.entries.sortedByDescending { it.value }.take(4).filter { pct(it.value) > 0 }.joinToString(", ") { it.key + " " + pct(it.value) } + "]"
         val level = (UIDevice.currentDevice.batteryLevel * 100).toInt()
         return "thermal ${NSProcessInfo.processInfo.thermalState.value} · $cpu · ${footprintMb().toInt()} MB · battery $level% · wakeups ${wakeups()}"
+    }
+
+    /** [vitals] on demand (Perf.snapshot), with the processor time used since the app started; on the main thread */
+    fun snapshot(): String {
+        val line = vitals() + " · cpu total ${cpuMicros() / 1_000_000} s"
+        // the battery is watched only while something records
+        if (job == null) UIDevice.currentDevice.batteryMonitoringEnabled = false
+        return line
     }
 
     /** how often the app has woken the processor since it started: from sleep by an interrupt, and the whole package from idle */

@@ -1,5 +1,6 @@
 package app.tubehaus.perf
 
+import app.tubehaus.engine.Sys
 import app.tubehaus.engine.SysLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -117,7 +118,7 @@ object Perf {
 
     // Nothing is measured until one of these is asked for from the panel; both end by themselves (PerfProbe).
 
-    /** frame times and stalls, with CPU and memory; ends after 10 minutes or when the app leaves the screen */
+    /** frame times and stalls, with CPU and memory; ends after 30 minutes or when the app leaves the screen */
     fun start() {
         if (!available || recording) return
         stop()
@@ -145,6 +146,35 @@ object Perf {
         recording = false
         heating = false
         PerfProbe.stop()
+        flushVitals()
+    }
+
+    /** what the player says about itself now (set by the iOS player), for [snapshot] */
+    var player: (() -> String)? = null
+    /** the last times only the sound was played: what was fetched for it */
+    private val soundRuns = ArrayDeque<String>()
+
+    fun soundRun(what: String) {
+        if (!available) return
+        lock.run { soundRuns.addLast(what); while (soundRuns.size > 3) soundRuns.removeFirst() }
+        note(what)
+    }
+
+    /**
+     * One reading into the temperature log when asked for, recording or not, so a run measured with the
+     * recorder off (battery, idle) still has its start and end: memory, processor time and wakeups since the
+     * app started, battery, heat, and what the player has fetched. No timer.
+     */
+    fun snapshot() {
+        if (!available) return
+        val device = PerfProbe.snapshot()
+        val now = player?.invoke().orEmpty()
+        lock.run {
+            val sound = soundRuns.joinToString("") { " | $it" }
+            vitals.addLast("SNAPSHOT at ${Sys.nowMs() / 1000} · $device" + (if (now.isEmpty()) "" else " | now: $now") + sound)
+            while (vitals.size > 180) vitals.removeFirst()
+            unsaved++
+        }
         flushVitals()
     }
 
@@ -441,7 +471,7 @@ object Perf {
         if (memory.isNotEmpty()) sb.append("\nmemory now: ").append(memory).append('\n')
         if (costNs > 0 && t() > 0) sb.append("\nthe recorder's own time: ").append(r1(costNs / 1_000_000.0)).append(" ms in ").append(r1(t())).append(" s\n")
         if (vitals.isNotEmpty()) {
-            sb.append("\ntemperature log (every 20 s, newest last):\n")
+            sb.append("\ntemperature log and snapshots (newest last):\n")
             vitals.toList().takeLast(30).forEach { sb.append("  ").append(it).append('\n') }
         }
         if (opens.isNotEmpty()) {

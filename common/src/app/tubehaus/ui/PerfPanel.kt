@@ -69,9 +69,9 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    "Test build only. Nothing is measured until you start it. Record: frames, stalls, CPU, memory, 10 minutes at most, " +
+                    "Test build only. Nothing is measured until you start it. Record: frames, stalls, CPU, memory, 30 minutes at most, " +
                         "ends when you leave the app. Heat test: temperature, CPU and battery every 20 s for 30 minutes, also with the " +
-                        "screen off while sound plays. Nothing leaves the phone unless you export it.",
+                        "screen off while sound plays. Snapshot: one reading now, for runs with both off. Nothing leaves the phone unless you export it.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -88,6 +88,7 @@ fun PerfPanel(app: AppState, close: () -> Unit) {
                     Spacer(Modifier.padding(4.dp))
                     OutlinedButton(onClick = { Perf.reset(); tick++ }) { Text("Clear") }
                 }
+                OutlinedButton(onClick = { Perf.snapshot(); tick++; app.toast("Snapshot taken") }) { Text("Snapshot") }
                 Spacer(Modifier.height(8.dp))
                 Toggle("Engine on its own thread", "Fix E. Off: the engine runs on the main thread, as before", engineThread) {
                     engineThread = it; Perf.Fix.engineThread = it; Perf.saveFlags()

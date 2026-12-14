@@ -11,5 +11,6 @@ object PerfProbe {
     fun start(heatOnly: Boolean) {}
     fun stop() {}
     fun memory(): String = ""
+    fun snapshot(): String = ""
     fun system(): List<String> = emptyList()
 }

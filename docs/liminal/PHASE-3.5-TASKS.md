@@ -162,8 +162,4 @@ Phần UI (a0179c98) và phần hiệu năng đã commit trên `liminal/ui-3.4`.
 Không còn mục nào tôi biết là làm được mà chưa làm. Các mục BLOCKED cần iPhone. Các mục IMPLEMENTED cần iPhone để thành VERIFIED.
 
 ## Thứ tự đo khi có IPA
-1. Cài đè (không xoá app), kiểm tra mở được và dữ liệu còn.
-2. Chức năng: nghe nền (khoá máy, chuyển bài), mở lại app, chế độ nhạc, tải rồi vuốt tắt app.
-3. Record: Home, tìm kiếm, mở video, cuộn, mini player; Export.
-4. Heat test: phát khi khoá máy 30 phút; tạm dừng 10 phút (đọc `wakeups`).
-5. So công tắc A, L, B, P khi số đo chỉ ra cần.
+Xem `ACCEPTANCE-NATIVE-3.5.md`: làm từng đợt một, gửi kết quả rồi mới sang đợt sau.

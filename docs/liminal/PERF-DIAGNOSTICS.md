@@ -19,8 +19,9 @@ start it. A static test keeps the panel the only caller.
 
 | Button | Measures | Ends |
 |---|---|---|
-| **Record** | Frame times and stalls (display link), CPU and memory every 2 s, memory by owner every 30 s, spans and counts | Stop, leaving the app, or 10 minutes |
+| **Record** | Frame times and stalls (display link), CPU and memory every 2 s, memory by owner every 30 s, spans and counts | Stop, leaving the app, or 30 minutes |
 | **Heat test** | A temperature-log line every 20 s only | Stop or 30 minutes; goes on in the background while sound plays |
+| **Snapshot** | One line, once: memory, processor time and wakeups since the start, battery, heat, what the player has fetched | Nothing runs |
 
 Each temperature-log line: thermal state, app CPU since the last line with the four busiest threads, memory,
 battery, screen. The log is written to disk every couple of minutes and on Stop. The summary also prints the

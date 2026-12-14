@@ -36,6 +36,7 @@ import app.tubehaus.engine.YouTube
 import app.tubehaus.ui.PlayOptions
 import app.tubehaus.ui.PlayerState
 import app.tubehaus.ui.VideoPlayer
+import kotlinx.cinterop.useContents
 import kotlinx.cinterop.CValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -89,6 +90,7 @@ import platform.AVFoundation.currentTime
 import platform.AVFoundation.duration
 import platform.AVFoundation.pause
 import platform.AVFoundation.playImmediatelyAtRate
+import platform.AVFoundation.presentationSize
 import platform.AVFoundation.preferredForwardBufferDuration
 import platform.AVFoundation.canPlayFastForward
 import platform.AVFoundation.configuredTimeOffsetFromLive
@@ -145,6 +147,8 @@ class IosPlayer : VideoPlayer {
     /** what is playing is the sound-only list, not the video's own */
     private var soundOnly = false
     private var soundJob: Job? = null
+    /** the item playing the sound's own list, for what it fetched when it goes */
+    private var soundOnlyItem: AVPlayerItem? = null
     /** the video whose sound-only list did not play: its full list is kept for it */
     private var soundFailed: String? = null
     /** play was asked for and not taken back: what a new item does once it is in place */
@@ -199,6 +203,7 @@ class IosPlayer : VideoPlayer {
         // app doesn't stop another app's music
         AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, error = null)
         observe()
+        app.tubehaus.perf.Perf.player = { av.currentItem?.let { (if (soundOnly) "sound only, " else "video, ") + fetched(it) } ?: "nothing loaded" }
         // AVPlayer would pick the audio track in the device's language (an auto-dub in Dutch, say) over the original
         av.appliesMediaSelectionCriteriaAutomatically = false
     }
@@ -359,6 +364,7 @@ class IosPlayer : VideoPlayer {
                 startAt = -1
                 soundOnly = true
                 put(item)
+                soundOnlyItem = item
                 if (wantPlaying) go(opts.speed) else av.pause()
                 startTicking()
                 app.tubehaus.perf.Perf.note("sound only: in place after ${Sys.nowMs() - began} ms")
@@ -451,6 +457,7 @@ class IosPlayer : VideoPlayer {
      * with the screen locked) gets the same small picture as the one that was playing when the app left.
      */
     private fun put(item: AVPlayerItem) {
+        endSoundRun()
         av.replaceCurrentItemWithPlayerItem(item)
         capped = null
         if (detached) capForSound()
@@ -618,6 +625,7 @@ class IosPlayer : VideoPlayer {
         app.tubehaus.perf.Perf.openStep(s.id, "load")
         if (soundOnlyFits(s)) {
             // a song, or the next of the queue with the screen off: no picture is asked for at all
+            endSoundRun()
             av.replaceCurrentItemWithPlayerItem(null)
             capped = null
             toSoundOnly()
@@ -644,6 +652,26 @@ class IosPlayer : VideoPlayer {
         }
         val translate = if (o.captions != null && o.captionLang != null && o.captions.lang.substringBefore('-') != o.captionLang) o.captionLang else null
         captions(o.captions, translate)
+    }
+
+    /** the picture's size (0x0: none) and what was fetched for [item]: what shows whether video data was loaded */
+    private fun fetched(item: AVPlayerItem): String {
+        var bytes = 0L
+        var seconds = 0.0
+        item.accessLog()?.events?.forEach { raw ->
+            (raw as? AVPlayerItemAccessLogEvent)?.let { bytes += maxOf(0, it.numberOfBytesTransferred); seconds += maxOf(0.0, it.durationWatched) }
+        }
+        val size = item.presentationSize.useContents { "${width.toInt()}x${height.toInt()}" }
+        val rate = if (seconds >= 1) " = ${(bytes / 1024 / seconds).toInt()} KB/s" else ""
+        return "picture $size, fetched ${bytes shr 10} KB in ${seconds.toInt()} s$rate"
+    }
+
+    /** test builds: the sound-only item is about to go, so what it fetched is kept for the report */
+    private fun endSoundRun() {
+        val item = av.currentItem ?: return
+        if (item != soundOnlyItem) return
+        soundOnlyItem = null
+        if (app.tubehaus.perf.Perf.available) app.tubehaus.perf.Perf.soundRun("sound only ended: " + fetched(item))
     }
 
     /** AVPlayer's own account of this item, for the recorder: how long it took to start, the bandwidth, the stalls */
@@ -760,6 +788,7 @@ class IosPlayer : VideoPlayer {
         wantPlaying = false
         master = null
         av.pause()
+        endSoundRun()
         av.replaceCurrentItemWithPlayerItem(null)
         capped = null
         heightsJob?.cancel(); capsJob?.cancel(); fallbackJob?.cancel()
