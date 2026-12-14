@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import app.tubehaus.engine.Heat
 import app.tubehaus.engine.Sys
 import app.tubehaus.engine.Video
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -544,18 +545,12 @@ fun SleepWatch(app: AppState) {
             at == Playback.CHAPTER -> {
                 val startedAt = app.player.state.value.positionMs
                 val ends = chapterEndAfter(pb.chapters.map { it.startMs }, startedAt) ?: return@LaunchedEffect
-                while (true) {
-                    delay(400)
-                    if (pb.sleepAt != Playback.CHAPTER) return@LaunchedEffect
-                    val pos = app.player.state.value.positionMs
-                    // a seek back before the chapter keeps the same end; a seek past it pauses at once
-                    if (pos >= ends) {
-                        app.player.pause()
-                        pb.sleep(0)
-                        app.toast(tr("Sleep timer: paused"))
-                        return@LaunchedEffect
-                    }
-                }
+                // the player's own reports say when; nothing asks while it is paused. Another choice of timer
+                // ends this effect, and a seek past the chapter's end pauses at once
+                app.player.state.first { it.positionMs >= ends }
+                app.player.pause()
+                pb.sleep(0)
+                app.toast(tr("Sleep timer: paused"))
             }
             at > 0 && app.player.hasVolume -> {
                 val wait = at - Sys.nowMs() - FADE_MS
