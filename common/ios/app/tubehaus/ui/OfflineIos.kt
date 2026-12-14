@@ -20,6 +20,7 @@ import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import platform.AVFoundation.AVAssetDownloadDelegateProtocol
@@ -39,13 +40,22 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionConfiguration
 import platform.Foundation.NSURLSessionTask
+import platform.Foundation.NSURLSessionTaskStateRunning
+import platform.Foundation.NSURLSessionTaskStateSuspended
 import platform.Foundation.NSValue
 import platform.AVFoundation.CMTimeRangeValue
 import platform.darwin.NSObject
 
 /** a download on its way, kept on the device so it goes on after the app is closed */
 @Serializable
-data class Pending(val id: String, val title: String, val author: String, val channelId: String, val lengthSec: Int, val maxHeight: Int, val tries: Int = 1) {
+data class Pending(
+    val id: String, val title: String, val author: String, val channelId: String, val lengthSec: Int, val maxHeight: Int, val tries: Int = 1,
+    /** what iOS had already saved when the download stopped (relative to the app's home folder) */
+    val partial: String? = null,
+    /** for going on from [partial]: until when its addresses work (epoch seconds), whether it can be used
+     *  alone, and the variant that was being saved */
+    val expiresAt: Long = 0, val resumable: Boolean = false, val minBitrate: Long? = null, val height: Int = 0,
+) {
     fun video() = Video(id, title, author, channelId, lengthSec)
 }
 
@@ -89,6 +99,8 @@ class Offline(private val app: AppState) {
     private val waiting = JsonFile(app.platform.dataDir / "offline-pending.json", PendingIndex.serializer(), PendingIndex(), io)
     /** ids the user cancelled: iOS reports those the same way as tasks it cancelled itself */
     private val cancelled = HashSet<String>()
+    /** downloads going on from a part saved earlier, with where it is: if iOS refuses it, they start over */
+    private val goingOn = HashMap<String, String>()
 
     private val delegate = Delegate(this)
     private val session: AVAssetDownloadURLSession by lazy {
@@ -105,7 +117,8 @@ class Offline(private val app: AppState) {
     }
 
     private fun takeUp(there: List<AVAssetDownloadTask>) {
-        val byId = there.mapNotNull { t -> t.taskDescription?.let { it to t } }.toMap()
+        // a task iOS has already cancelled counts as gone: its part is picked up from what it reports
+        val byId = there.filter { it.state == NSURLSessionTaskStateRunning || it.state == NSURLSessionTaskStateSuspended }.mapNotNull { t -> t.taskDescription?.let { it to t } }.toMap()
         // ids this run has started itself are left alone
         val before = waiting.value.items.filterKeys { it !in tasks && it !in pending }
         val plan = DownloadResume.plan(before.mapValues { it.value.tries }, byId.keys - tasks.keys, index.value.items.keys)
@@ -119,16 +132,59 @@ class Offline(private val app: AppState) {
             asked[id] = p.maxHeight
             byId.getValue(id).resume()
         }
+        if (plan.restart.isEmpty()) return
         for (id in plan.restart) {
-            val p = before.getValue(id)
-            start(p.video(), p.maxHeight)
-            remember(p.video(), p.maxHeight, p.tries + 1)
+            pending[id] = before.getValue(id).video()
+            progress[id] = 0f
+        }
+        app.scope.launch {
+            // the tasks iOS cancelled while the app was away report just after the session is made, with
+            // where their part is: wait for that once, so it isn't fetched again
+            delay(2000)
+            for (id in plan.restart) {
+                if (id !in pending || id in tasks) continue
+                val p = waiting.value.items[id] ?: continue
+                finish(id)
+                begin(p.copy(tries = p.tries + 1))
+            }
         }
     }
 
-    private fun remember(v: Video, maxHeight: Int, tries: Int) {
-        waiting.update { it.copy(items = it.items + (v.id to Pending(v.id, v.title, v.author, v.channelId, v.lengthSec, maxHeight, tries))) }
+    private fun remember(p: Pending) {
+        waiting.update { it.copy(items = it.items + (p.id to p)) }
         waiting.flushNow()
+    }
+
+    private fun edit(id: String, change: (Pending) -> Pending) {
+        waiting.value.items[id]?.let { remember(change(it)) }
+    }
+
+    private fun erase(rel: String?) {
+        if (rel != null) NSFileManager.defaultManager.removeItemAtPath(absolute(rel), error = null)
+    }
+
+    /** from the part already saved where that can work, else from the beginning */
+    private fun begin(p: Pending) {
+        val v = p.video()
+        val part = p.partial?.takeIf { NSFileManager.defaultManager.fileExistsAtPath(absolute(it)) }
+        if (part != null && DownloadResume.fromPartial(true, p.resumable, p.expiresAt, Sys.nowMs() / 1000)) {
+            progress[p.id] = 0f
+            pending[p.id] = v
+            cancelled -= p.id
+            goingOn[p.id] = part
+            asked[p.id] = p.maxHeight
+            heights[p.id] = p.height
+            remember(p)
+            Perf.note("download ${p.id.take(4)}: going on from the part saved")
+            try {
+                startTask(p.id, AVURLAsset(uRL = NSURL.fileURLWithPath(absolute(part)), options = null), p.title, p.minBitrate)
+                return
+            } catch (e: Exception) {
+                finish(p.id)
+            }
+        }
+        erase(p.partial)
+        fetch(v, p.maxHeight, p.tries)
     }
 
     private fun forget(id: String) {
@@ -164,10 +220,18 @@ class Offline(private val app: AppState) {
     fun start(v: Video, maxHeight: Int, track: String? = null, caption: app.tubehaus.engine.Caption? = null, audioOnly: Boolean = false, h264: Boolean = false, audioKbps: Int = 0) {
         if (has(v.id) || downloading(v.id)) return
         val most = if (audioOnly) 144 else maxHeight
+        val before = waiting.value.items[v.id]
+        // asked for again after the network was lost: what is already saved is kept, if it is the same quality
+        if (before != null && before.maxHeight == most) return begin(before.copy(tries = 1))
+        erase(before?.partial)
+        fetch(v, most, 1)
+    }
+
+    private fun fetch(v: Video, most: Int, tries: Int) {
         progress[v.id] = 0f
         pending[v.id] = v
         cancelled -= v.id
-        remember(v, most, 1)
+        remember(Pending(v.id, v.title, v.author, v.channelId, v.lengthSec, most, tries))
         app.toast(tr("Downloading: {t}").replace("{t}", v.title))
         app.scope.launch {
             try {
@@ -175,7 +239,9 @@ class Offline(private val app: AppState) {
                 if (s.live) error(tr("Live streams can't be downloaded"))
                 val hls = s.hls ?: error(tr("This video can't be downloaded"))
                 val pick = variant(Net.get(hls), most)
-                val asset = AVURLAsset(uRL = NSURL(string = hls), options = ServerVideo.headersFor(hls)?.let { mapOf<Any?, Any>("AVURLAssetHTTPHeaderFieldsKey" to it) })
+                val headers = ServerVideo.headersFor(hls)
+                val asset = AVURLAsset(uRL = NSURL(string = hls), options = headers?.let { mapOf<Any?, Any>("AVURLAssetHTTPHeaderFieldsKey" to it) })
+                edit(v.id) { it.copy(expiresAt = s.expiresAt, resumable = headers == null, minBitrate = pick?.second, height = pick?.first ?: 0) }
                 streams[v.id] = s
                 asked[v.id] = most
                 heights[v.id] = pick?.first ?: 0
@@ -235,6 +301,8 @@ class Offline(private val app: AppState) {
             loaders[id] = made.loader
             val pick = variant(made.master, asked[id] ?: Int.MAX_VALUE)
             heights[id] = pick?.first ?: 0
+            // lists made here are answered by this run only: a part saved from them can't be gone on from
+            edit(id) { it.copy(resumable = false) }
             try {
                 startTask(id, made.asset, v.title, pick?.second)
             } catch (e: Exception) {
@@ -246,6 +314,8 @@ class Offline(private val app: AppState) {
 
     fun cancel(id: String) {
         cancelled += id
+        // a task's own part is removed when it reports the cancel; one with no task yet is removed here
+        if (tasks[id] == null) erase(waiting.value.items[id]?.partial)
         forget(id)
         tasks[id]?.cancel() ?: finish(id)
     }
@@ -261,7 +331,7 @@ class Offline(private val app: AppState) {
 
     private fun finish(id: String) {
         progress.remove(id); pending.remove(id); tasks.remove(id); places.remove(id); heights.remove(id)
-        streams.remove(id); asked.remove(id); bridged.remove(id); loaders.remove(id)
+        streams.remove(id); asked.remove(id); bridged.remove(id); loaders.remove(id); goingOn.remove(id)
     }
 
     // ---------------------------------------------------------------- from the delegate (main queue)
@@ -274,21 +344,48 @@ class Offline(private val app: AppState) {
         location.relativePath?.let { places[id] = it }
     }
 
-    internal fun done(id: String, error: NSError?) {
+    internal fun done(id: String, task: NSURLSessionTask, error: NSError?) {
         val v = pending[id] ?: waiting.value.items[id]?.video()
-        val rel = places[id]
-        // iOS cancelled it (the app was swiped away): kept, and started again at the next launch
+        if (error != null && tasks[id] != task) {
+            // a task from before (cancelled when the app was swiped away): note where its part is. One
+            // no longer asked for is removed, unless a newer task for the same video may be writing there
+            val rel = places.remove(id)
+            when {
+                id in waiting.value.items && DownloadResume.keepAfterError(error.code, id in cancelled) -> edit(id) { it.copy(partial = rel ?: it.partial) }
+                id !in tasks && !has(id) -> erase(rel)
+            }
+            return
+        }
+        // where this task saved: the part it went on from, if iOS names no new place
+        val rel = places[id] ?: goingOn[id]
+        // the network was lost, or iOS cancelled it: kept with what it fetched, for the next time
         if (error != null && DownloadResume.keepAfterError(error.code, id in cancelled)) {
-            rel?.let { NSFileManager.defaultManager.removeItemAtPath(absolute(it), error = null) }
+            edit(id) { it.copy(partial = rel ?: it.partial) }
+            if (error.code != -999L) app.toast(tr("Couldn't download: {e}").replace("{e}", error.localizedDescription))
             return finish(id)
+        }
+        // iOS would not go on from the saved part: from the beginning, once
+        if (error != null && error.code != -999L && id in goingOn) {
+            val p = waiting.value.items[id]
+            erase(rel); erase(goingOn[id])
+            places.remove(id)
+            finish(id)
+            Perf.note("download ${id.take(4)}: saved part refused (${error.code}), from the start")
+            if (p != null) fetch(p.video(), p.maxHeight, p.tries)
+            return
         }
         // YouTube's list failed (on some fresh uploads its H.264 and audio lists answer 404, while the
         // MP4 files are fine): once more from lists made here. Cancelled (-999) ends as before.
         if (error != null && error.code != -999L && v != null && id !in bridged && OfflineBridge.make != null) {
-            rel?.let { NSFileManager.defaultManager.removeItemAtPath(absolute(it), error = null) }
+            erase(rel)
             places.remove(id)
             return retryBridged(id, v, error)
         }
+        // finished by a task from before while a second one was under way: one copy is enough
+        if (error == null) tasks[id]?.takeIf { it != task }?.cancel()
+        if (error != null) erase(rel)
+        // saved somewhere new: the part it went on from goes
+        goingOn[id]?.takeIf { it != rel }?.let(::erase)
         if (error == null && v != null && rel != null) {
             val size = folderSize(absolute(rel))
             val file = SavedFile(itag = 0, mime = "application/x-mpegURL", codecs = "", height = heights[id] ?: 0, size = size, file = rel)
@@ -302,7 +399,6 @@ class Offline(private val app: AppState) {
                 Perf.note("download ${id.take(4)}: ${size shr 20} MB in ${sec.toInt()} s = ${(size * 8 / sec / 100_000).toInt() / 10.0} Mbit/s")
             }
         } else if (error != null && error.code != -999L) {      // -999: cancelled
-            rel?.let { NSFileManager.defaultManager.removeItemAtPath(absolute(it), error = null) }
             app.toast(tr("Couldn't download: {e}").replace("{e}", error.localizedDescription))
         }
         forget(id)
@@ -339,7 +435,7 @@ private class Delegate(private val offline: Offline) : NSObject(), AVAssetDownlo
 
     @ObjCSignatureOverride
     override fun URLSession(session: NSURLSession, task: NSURLSessionTask, didCompleteWithError: NSError?) {
-        task.taskDescription?.let { offline.done(it, didCompleteWithError) }
+        task.taskDescription?.let { offline.done(it, task, didCompleteWithError) }
     }
 }
 

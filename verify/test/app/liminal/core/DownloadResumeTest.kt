@@ -23,4 +23,18 @@ class DownloadResumeTest {
         assertFalse(DownloadResume.keepAfterError(-999, userCancelled = true))
         assertFalse(DownloadResume.keepAfterError(-1100, userCancelled = false))
     }
+
+    @Test fun aLostNetworkKeepsWhatWasFetchedAndTheUsersCancelDoesNot() {
+        assertTrue(DownloadResume.keepAfterError(-1009, userCancelled = false))
+        assertTrue(DownloadResume.keepAfterError(-1005, userCancelled = false))
+        assertFalse(DownloadResume.keepAfterError(-1009, userCancelled = true))
+        assertFalse(DownloadResume.keepAfterError(-1100, userCancelled = false))
+    }
+
+    @Test fun thePartOnTheDeviceIsUsedOnlyWhileItsAddressesLive() {
+        assertTrue(DownloadResume.fromPartial(hasPartial = true, resumable = true, expiresAt = 10_000, nowSec = 1_000))
+        assertFalse(DownloadResume.fromPartial(hasPartial = true, resumable = true, expiresAt = 10_000, nowSec = 9_950))
+        assertFalse(DownloadResume.fromPartial(hasPartial = false, resumable = true, expiresAt = 10_000, nowSec = 1_000))
+        assertFalse(DownloadResume.fromPartial(hasPartial = true, resumable = false, expiresAt = 10_000, nowSec = 1_000))
+    }
 }
