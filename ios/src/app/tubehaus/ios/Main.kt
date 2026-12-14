@@ -82,7 +82,7 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     val state = AppState(platform, Store(platform.dataDir))
     app = state
     // Phase 3.5: back where it was left, unless a link or the CI asks for something else
-    if (shared == null && NSProcessInfo.processInfo.arguments.none { it.toString() == "-open" || it.toString() == "-stress" }) Restore.apply(state)
+    Restore.apply(state, bring = shared == null && NSProcessInfo.processInfo.arguments.none { it.toString() == "-open" || it.toString() == "-stress" })
     shared?.let { shared = null; openShared(it) }
     // Control Center and the lock screen: what plays and its buttons
     MediaControls(state).start()

@@ -171,4 +171,23 @@ class StaticChecksTest {
         kotlin.test.assertTrue("if (!available || recording) return" in perf)
         kotlin.test.assertTrue("if (!available || heating) return" in perf)
     }
+
+    /** the recorder is in a build only when asked for by name, in the project and in the workflow */
+    @Test fun diagnosticsAreOffUnlessAskedFor() {
+        assertTrue("LIMINAL_DIAGNOSTICS: \"NO\"" in read("ios/app/project.yml").replace("\r", ""))
+        val input = read(".github/workflows/ios.yml").replace("\r", "").substringAfter("      diagnostics:\n").substringBefore("concurrent_gc:")
+        assertTrue("default: false" in input)
+    }
+
+    /** iOS asks for the microphone and speech recognition only after the user taps the microphone */
+    @Test fun theMicrophoneIsAskedForOnlyFromItsButton() {
+        val asking = sources("ios/src", "common/ios", "common/src", "ios/app")
+            .filter { f -> f.readText().let { "requestAuthorization" in it || "requestRecordPermission" in it } }.map { it.name }
+        assertEquals(listOf("IosVoice.kt"), asking.toList())
+        val search = read("common/src/app/tubehaus/ui/SearchScreen.kt")
+        assertEquals(2, Regex("""\blisten\(\)""").findAll(search).count(), "listen(): its definition and the button")
+        assertTrue("onClick = { listen() }" in search)
+        val starts = sources("common/src").filter { Regex("""\b(v|voice\??|voiceSearch\??)\.start\(""").containsMatchIn(it.readText()) }.map { it.name }
+        assertEquals(listOf("SearchScreen.kt"), starts.toList())
+    }
 }

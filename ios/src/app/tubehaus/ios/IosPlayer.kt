@@ -223,7 +223,7 @@ class IosPlayer : VideoPlayer {
 
     // Liminal (S-01): background play without picture in picture, and audio interruptions
 
-    /** Settings → Background play, and Picture in picture when leaving the app (on by default) */
+    /** Settings → Background play, and Picture in picture when leaving the app (off by default) */
     private var backgroundPlay = true
     private var pipOnLeave = false
     /** whether it was playing when an interruption (a call, Siri, an alarm) began */

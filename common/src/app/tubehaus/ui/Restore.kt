@@ -44,12 +44,16 @@ object Restore {
         }
     }
 
-    /** once, at a start with nothing else asked for */
-    fun apply(app: AppState) {
+    /**
+     * Once, at every start. The file is used up either way, so one written before a change of person or of
+     * the history setting can't come back later; [bring] is false when the start asked for something else.
+     */
+    fun apply(app: AppState, bring: Boolean = true) {
         val path = file(app)
         val text = runCatching { FileSystem.SYSTEM.read(path) { readUtf8() } }.getOrNull() ?: return
         // gone before it is used: a page that crashes the app must not come back every time
         runCatching { FileSystem.SYSTEM.delete(path) }
+        if (!bring) return
         // where the app asks who is here, what was left belongs to whoever left it, not to whoever is picked
         val people = app.store.people.value
         if (people.askOnOpen && people.names.size > 1) return

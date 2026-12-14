@@ -141,7 +141,7 @@ data class Settings(
     val speed: Float = 1f,
     val backgroundPlay: Boolean = true,
     /** a video playing when you leave the app goes on in a small window (PiP); off (Liminal's default), the sound goes on alone if [backgroundPlay] */
-    val pipOnLeave: Boolean = true,
+    val pipOnLeave: Boolean = false,
     /** Android: swiped away from recent apps while playing, the video goes on in the background; off, it stops and the app closes */
     val playAfterSwipe: Boolean = false,
     /** calm mode: no view counts, no Shorts tab, no autoplay of the next video */
