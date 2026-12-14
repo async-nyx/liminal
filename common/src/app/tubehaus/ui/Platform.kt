@@ -273,6 +273,8 @@ interface VideoPlayer {
      * in the dark theme (Ambient mode); null where the platform can't take one
      */
     suspend fun frame(): androidx.compose.ui.graphics.ImageBitmap? = null
+    /** players whose [frame] gives pictures: the others are never asked */
+    val hasFrames: Boolean get() = false
     fun stop()
 
     /** players that apply a [SoundFx] (loudness matching, the equalizer and effects) */

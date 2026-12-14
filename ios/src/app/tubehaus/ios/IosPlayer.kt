@@ -269,6 +269,16 @@ class IosPlayer : VideoPlayer {
         limit(item, 480)
     }
 
+    /**
+     * A new item in place of the old. One that starts while only the sound is heard (the next in the queue
+     * with the screen locked) gets the same small picture as the one that was playing when the app left.
+     */
+    private fun put(item: AVPlayerItem) {
+        av.replaceCurrentItemWithPlayerItem(item)
+        capped = null
+        if (detached) capForSound()
+    }
+
     private fun uncap() {
         val (item, was) = capped ?: return
         capped = null
@@ -373,7 +383,7 @@ class IosPlayer : VideoPlayer {
             val item = AVPlayerItem(asset = asset)
             limit(item, opts.maxHeight)
             item.preferredForwardBufferDuration = ahead()
-            av.replaceCurrentItemWithPlayerItem(item)
+            put(item)
             audioPicked = false
             startAt = atMs
             st.update { it.copy(heights = heights(lists.getValue(HlsBridge.MASTER))) }
@@ -412,7 +422,7 @@ class IosPlayer : VideoPlayer {
         item.preferredForwardBufferDuration = ahead(o.speed)
         // live: 8 s behind the edge (two segments), kept there
         if (s.live) { item.configuredTimeOffsetFromLive = CMTimeMake(8_000, 1000); item.automaticallyPreservesTimeOffsetFromLive = true }
-        av.replaceCurrentItemWithPlayerItem(item)
+        put(item)
         audioPicked = false
         startAt = o.startMs
         st.value = PlayerState(videoId = s.id, buffering = true, positionMs = o.startMs, durationMs = s.lengthSec * 1000L,
@@ -539,6 +549,7 @@ class IosPlayer : VideoPlayer {
         ticker?.cancel()
         av.pause()
         av.replaceCurrentItemWithPlayerItem(null)
+        capped = null
         heightsJob?.cancel(); capsJob?.cancel(); fallbackJob?.cancel()
         fallback = Fallback.NONE
         listsLoader = null

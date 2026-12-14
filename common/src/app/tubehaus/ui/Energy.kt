@@ -10,4 +10,6 @@ import androidx.compose.runtime.setValue
  */
 object Energy {
     var saving by mutableStateOf(false)
+    /** the app is in the background: what only keeps the screen up to date stops asking */
+    var away by mutableStateOf(false)
 }

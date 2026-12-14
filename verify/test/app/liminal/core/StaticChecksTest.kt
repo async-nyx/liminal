@@ -152,6 +152,14 @@ class StaticChecksTest {
         assertTrue("val checkUpdates: Boolean = false" in l, "update checks must be opt-in")
     }
 
+    /** Phase 3.5: an item set around [put] would not get the small picture while only the sound is heard */
+    @Test fun aNewItemOnTheiPhoneKeepsTheSoundOnlyLimit() {
+        val p = read("ios/src/app/tubehaus/ios/IosPlayer.kt")
+        val set = Regex("""replaceCurrentItemWithPlayerItem\((?!null\))\w+\)""").findAll(p).count()
+        assertEquals(1, set, "items go through put()")
+        assertTrue("if (detached) capForSound()" in p)
+    }
+
     @Test fun theRecorderRunsOnlyWhenAskedForFromItsPanel() {
         val root = java.io.File(System.getProperty("liminal.root"))
         val sources = listOf("common/src", "common/ios", "ios/src").flatMap { java.io.File(root, it).walk().filter { f -> f.extension == "kt" }.toList() }

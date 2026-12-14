@@ -77,12 +77,14 @@ fun MainViewController(hideBars: (Boolean) -> Unit): UIViewController {
     // written to disk before iOS may end the app; synced when it comes back
     center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         state.store.flush()
+        Energy.away = true
         Perf.mark("background")
         Perf.background()
         // Phase 3.5: nothing playing, so the video's engine can go until the next video
         if (!platform.player.state.value.playing) Engine.trim(warning = false)
     }
     center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
+        Energy.away = false
         state.sync.refreshSoon()
         Perf.mark("foreground")
     }

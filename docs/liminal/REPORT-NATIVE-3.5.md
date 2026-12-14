@@ -117,6 +117,25 @@ the per-thread line of the heat test shows its thread.
 The 650-690 MB footprint; offline download speed; restoring the screen after iOS ends
 the app; battery and temperature over 1-2 hours; diagnostics off against on in the same conditions.
 
+## Round 3: background audio and idle (not yet built)
+
+Found by reading the code against the resource policy; none measured.
+
+| Item | Change | On the iPhone |
+|---|---|---|
+| Sound in the background, next video | The 480p limit sat on the item playing when the app left: the next one in the queue was asked at full size. Every new item now goes through one function that applies it | NOT TESTED |
+| Ambient glow | The video page asked the player for a frame every 1-2.5 s; no player here gives one. Players now say whether they can, and the others are not asked | NOT TESTED |
+| AirPlay button | Its once-a-second look stops while the app is in the background | NOT TESTED |
+
+Looked at and left as it is:
+
+- The hidden web view (SABR) stays once made. It exists only if a video needed that way of playing, and
+  releasing it safely also means dropping the prepared sessions the local server still answers from.
+- Downloads left from an earlier run are cancelled at start (their titles are not saved), so a download
+  does not resume after iOS ends the app.
+- Footprint: the 3.4 recording shows 647 MB already on the first Home page, before any video. It is a
+  baseline, not a build-up; what holds it needs the "memory by owner" lines from a 3.5 build.
+
 ## Open
 
 - Measure on the iPhone: opening timeline, scroll, mini player, memory by owner, GC.

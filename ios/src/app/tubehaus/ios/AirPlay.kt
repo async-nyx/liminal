@@ -8,6 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import app.tubehaus.ui.Energy
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.uikit.LocalUIViewController
@@ -40,7 +43,10 @@ fun AirPlayButton(modifier: Modifier, player: IosPlayer) {
     val vc = LocalUIViewController.current
     // blue while the video plays on a TV, as the system's button was
     var on by remember { mutableStateOf(false) }
-    LaunchedEffect(player) { while (true) { on = player.av.externalPlaybackActive; delay(1000) } }
+    // not while the app is away: the controls may still be composed there, and nobody sees the colour
+    LaunchedEffect(player) {
+        snapshotFlow { Energy.away }.collectLatest { away -> while (!away) { on = player.av.externalPlaybackActive; delay(1000) } }
+    }
     IconButton(onClick = { openRoutes(vc) }, modifier = modifier) {
         Icon(if (on) Sym.AirPlay.fill else Sym.AirPlay.outline, "AirPlay",
             tint = if (on) Color(0xFF007AFF) else Color.White, modifier = Modifier.size(24.dp))
