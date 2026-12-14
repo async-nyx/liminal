@@ -223,7 +223,15 @@ object Sabr {
     private val runs = HashMap<Int, Track>()
     private var runIds = 0
 
-    private fun track(video: String, index: Int): Track? = locked {
+    private var sweeper: kotlinx.coroutines.Job? = null
+    /** looks every minute for files to drop, only while there are files */
+    private fun sweeping() = locked {
+        if (sweeper?.isActive != true) sweeper = scope.launch { do { delay(60_000); sweep() } while (locked { tracks.isNotEmpty() }) }
+    }
+
+    private fun track(video: String, index: Int): Track? = trackFor(video, index)?.also { sweeping() }
+
+    private fun trackFor(video: String, index: Int): Track? = locked {
         val key = "$video|$index"
         tracks[key]?.let {
             if (!it.failed) { it.used = Sys.nowMs(); return@locked it }
@@ -358,7 +366,6 @@ object Sabr {
             listenPort = ((p and 0xff) shl 8) or ((p shr 8) and 0xff)
             listening = fd
             scope.launch { acceptLoop(fd) }
-            scope.launch { while (true) { delay(60_000); sweep() } }
         }
         listenPort
     }

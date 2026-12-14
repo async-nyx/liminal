@@ -28,6 +28,14 @@ import platform.UIKit.UIDevice
 import platform.darwin.KERN_SUCCESS
 import platform.darwin.NSObject
 import platform.darwin.TASK_VM_INFO
+import platform.darwin.TASK_POWER_INFO
+import platform.darwin.task_power_info_data_t
+import platform.MetricKit.MXMetricManager
+import platform.MetricKit.MXMetricPayload
+import platform.Foundation.NSString
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import kotlinx.cinterop.BetaInteropApi
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import platform.darwin.mach_msg_type_number_tVar
@@ -222,7 +230,24 @@ object PerfProbe {
         val cpu = if (first) "first reading" else "cpu " + pct(byName.values.sum()) + "% [" +
             byName.entries.sortedByDescending { it.value }.take(4).filter { pct(it.value) > 0 }.joinToString(", ") { it.key + " " + pct(it.value) } + "]"
         val level = (UIDevice.currentDevice.batteryLevel * 100).toInt()
-        return "thermal ${NSProcessInfo.processInfo.thermalState.value} · $cpu · ${footprintMb().toInt()} MB · battery $level%"
+        return "thermal ${NSProcessInfo.processInfo.thermalState.value} · $cpu · ${footprintMb().toInt()} MB · battery $level% · wakeups ${wakeups()}"
+    }
+
+    /** how often the app has woken the processor since it started: from sleep by an interrupt, and the whole package from idle */
+    private fun wakeups(): String = memScoped {
+        val info = alloc<task_power_info_data_t>()
+        val count = alloc<mach_msg_type_number_tVar>()
+        count.value = (sizeOf<task_power_info_data_t>() / sizeOf<natural_tVar>()).convert()
+        if (task_info(mach_task_self_, TASK_POWER_INFO.convert(), info.ptr.reinterpret(), count.ptr) != KERN_SUCCESS) return "?"
+        "${info.task_interrupt_wakeups}/${info.task_platform_idle_wakeups}"
+    }
+
+    /**
+     * What iOS itself measured, up to a day per entry, as MetricKit kept it: processor and GPU time, memory,
+     * network bytes, disk writes, hangs and animation hitches. Empty on a new install: the first comes after a day.
+     */
+    fun system(): List<String> = MXMetricManager.sharedManager.pastPayloads.mapNotNull { p ->
+        (p as? MXMetricPayload)?.JSONRepresentation()?.let { NSString.create(it, NSUTF8StringEncoding)?.toString() }
     }
 
     /** CPU time of the whole app (every thread), microseconds */

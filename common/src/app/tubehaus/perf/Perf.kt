@@ -480,6 +480,7 @@ object Perf {
             put("app", "Liminal"); put("version", version); put("device", device); put("seconds", r1(t()))
             put("switches", Fix.signature())
             put("memoryNow", memory)
+            put("metricKit", buildJsonArray { PerfProbe.system().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             put("vitals", buildJsonArray { vitals.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             put("opens", buildJsonArray {
                 opens.forEach { o -> add(buildJsonObject { put("id", o.id); put("tag", o.tag); o.steps.forEach { (k, v) -> put(k, v) } }) }

@@ -120,6 +120,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.liminal.core.LiminalProject
 import app.tubehaus.engine.InnerTube
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
@@ -227,7 +228,8 @@ fun App(app: AppState) {
                         app.inviteToDiscordSoon()
                         // at start, and every hour for a window left open (Android also asks each time
                         // the app comes back to the front: MainActivity.onStart)
-                        while (true) { app.checkForUpdates(); kotlinx.coroutines.delay(3_600_000) }
+                        // without a release channel there is nothing to ask, so no hourly timer either
+                        if (LiminalProject.updatesConfigured) Energy.whileHere(3_600_000) { app.checkForUpdates() }
                     }
                     LaunchedEffect(settings.hideBars) { app.platform.setImmersive(settings.hideBars) }
                     LaunchedEffect(settings.longBuffer, settings.bufferMb) { app.player.setReadAhead(settings.longBuffer); app.player.setBufferMb(settings.bufferMb) }

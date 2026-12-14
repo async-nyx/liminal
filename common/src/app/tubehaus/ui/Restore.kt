@@ -1,6 +1,7 @@
 package app.tubehaus.ui
 
 import app.liminal.core.RestoreCodec
+import app.tubehaus.engine.InnerTube
 import app.tubehaus.engine.Sys
 import app.tubehaus.engine.Video
 import okio.FileSystem
@@ -32,6 +33,11 @@ object Restore {
         // gone before it is used: a page that crashes the app must not come back every time
         runCatching { FileSystem.SYSTEM.delete(path) }
         val records = RestoreCodec.decode(text, Sys.nowMs()) ?: return
+        // what is asked for below is asked before the first screen sets these (ui/App.kt)
+        val set = app.store.settings.value
+        val lang = set.lang.ifEmpty { "en" }
+        InnerTube.hl = if (lang == "zh") "zh-CN" else lang
+        InnerTube.gl = InnerTube.region(set.region.ifEmpty { app.platform.deviceRegion() })
         records.filter { it[0] == "scroll" && it.size == 4 }.forEach {
             ListCache.scrolls[it[1]] = (it[2].toIntOrNull() ?: 0) to (it[3].toIntOrNull() ?: 0)
         }

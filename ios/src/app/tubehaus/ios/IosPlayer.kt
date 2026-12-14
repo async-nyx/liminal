@@ -149,6 +149,9 @@ class IosPlayer : VideoPlayer {
     private var soundFailed: String? = null
     /** play was asked for and not taken back: what a new item does once it is in place */
     private var wantPlaying = false
+    /** for the recorder: when the last seek was asked, and whether it was waiting for data at the last look */
+    private var seekAt = 0L
+    private var waited = false
     private var capsJob: Job? = null
     private var cues by mutableStateOf<List<Cue>>(emptyList())
     /** Settings → caption size (%), background (% opacity) and position (0 bottom, 1 higher, 2 top) (#54) */
@@ -187,6 +190,7 @@ class IosPlayer : VideoPlayer {
         hosts.remove(h)
         if (onScreen) hosts.add(h)
         place()
+        if (onScreen && stream != null) startTicking()
     }
 
     init {
@@ -207,7 +211,10 @@ class IosPlayer : VideoPlayer {
             while (true) {
                 app.tubehaus.perf.Perf.span("player.tick") { tick() }
                 val s = st.value
-                delay(PlaybackPolicy.tickMs(!s.firstFrame || startAt >= 0, s.error != null, s.playing, s.buffering, background) ?: break)
+                // a picture still to come is waited for only while something can bring it: not for a video paused out of sight
+                val starting = startAt >= 0 || !s.firstFrame &&
+                    (wantPlaying || hosts.isNotEmpty() || av.currentItem?.status != AVPlayerItemStatusReadyToPlay)
+                delay(PlaybackPolicy.tickMs(starting, s.error != null, s.playing, s.buffering, background) ?: break)
             }
         }
     }
@@ -465,6 +472,12 @@ class IosPlayer : VideoPlayer {
         if (itemFailed && fallback == Fallback.NONE) fallBack(maxOf(st.value.positionMs, startAt))
         // while the lists are being made, the failure isn't one yet (Playback would start the video over)
         val failed = itemFailed && fallback != Fallback.TRYING
+        if (app.tubehaus.perf.Perf.recording) {
+            if (waiting && !waited && st.value.firstFrame && seekAt == 0L) app.tubehaus.perf.Perf.count("rebuffer")
+            // to within one look of the player (250 ms while playing)
+            if (seekAt > 0 && playing) { app.tubehaus.perf.Perf.note("seek: playing again after ${Sys.nowMs() - seekAt} ms"); seekAt = 0 }
+        }
+        waited = waiting
         st.update {
             it.copy(
                 playing = playing,
@@ -586,7 +599,8 @@ class IosPlayer : VideoPlayer {
         val e = av.currentItem?.accessLog()?.events?.lastOrNull() as? AVPlayerItemAccessLogEvent ?: return
         fun mbit(v: Double) = (v / 100_000).toInt() / 10.0
         app.tubehaus.perf.Perf.note("player ${stream?.id?.take(4)}: start ${(e.startupTime * 1000).toInt()} ms, link ${mbit(e.observedBitrate)} Mbit/s, " +
-            "video ${mbit(e.indicatedBitrate)} Mbit/s, stalls ${e.numberOfStalls}, dropped ${e.numberOfDroppedVideoFrames}")
+            "video ${mbit(e.indicatedBitrate)} Mbit/s, stalls ${e.numberOfStalls}, dropped ${e.numberOfDroppedVideoFrames}, " +
+            "fetched ${e.numberOfBytesTransferred shr 10} KB")
     }
 
     /** the original language's audio track (from the stream's formats), else the list's default */
@@ -626,6 +640,7 @@ class IosPlayer : VideoPlayer {
         val to = ms.coerceAtLeast(0)
         if (startAt >= 0) startAt = to else av.seekToTime(CMTimeMake(to, 1000))
         st.update { it.copy(positionMs = to, ended = false) }
+        seekAt = if (wantPlaying) Sys.nowMs() else 0L
         if (stream != null) startTicking()
     }
 

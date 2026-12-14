@@ -355,10 +355,7 @@ fun SmartDownloads(app: AppState) {
     LaunchedEffect(on) {
         if (!on || !app.platform.canDownload) return@LaunchedEffect
         delay(20_000)
-        while (true) {
-            runCatching { smartPass(app) }
-            delay(30 * 60_000L)
-        }
+        Energy.whileHere(30 * 60_000L) { runCatching { smartPass(app) } }
     }
 }
 
