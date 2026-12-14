@@ -272,16 +272,16 @@ class IosPlayer : VideoPlayer {
     private fun back() {
         background = false
         if (detached) { picture.attach(av); detached = false }
-        soundJob?.cancel()
-        // a song has no picture on screen: it goes on as it is
+        // a song has no picture on screen: it goes on as it is, ready or still being made so
+        if (!opts.audioOnly) soundJob?.cancel()
         if (soundOnly && !opts.audioOnly) toVideo() else uncap()
         // a video still being made ready when the app came back has no item yet
-        if (av.currentItem == null) stream?.let { putVideo(it, maxOf(0, startAt)) }
+        if (av.currentItem == null && !opts.audioOnly) stream?.let { putVideo(it, maxOf(0, startAt)) }
         if (stream != null) startTicking()
     }
 
     private fun soundOnlyFits(s: Stream): Boolean = app.tubehaus.perf.Perf.Fix.audioOnly && (detached || opts.audioOnly) && !s.live &&
-        s.hls?.startsWith(YOUTUBE_HLS) == true && soundFailed != s.id && !av.externalPlaybackActive
+        s.hls?.startsWith(YOUTUBE_HLS) == true && soundFailed != s.id && fallback == Fallback.NONE && !av.externalPlaybackActive
 
     /** the master list of [s], asked for once */
     private suspend fun masterOf(s: Stream): String? {
@@ -317,8 +317,7 @@ class IosPlayer : VideoPlayer {
                     if (av.currentItem == null) putVideo(s, maxOf(0, startAt))
                     return@launch
                 }
-                val at = av.currentItem?.let { av.currentTime() } ?: CMTimeMake(maxOf(0, startAt), 1000)
-                item.seekToTime(at)
+                item.seekToTime(CMTimeMake(placeMs(), 1000))
                 startAt = -1
                 soundOnly = true
                 put(item)
@@ -346,12 +345,14 @@ class IosPlayer : VideoPlayer {
         return AVPlayerItem(asset = asset).also { it.preferredForwardBufferDuration = ahead() }
     }
 
+    /** where playback is (ms): the resume point while it is still to be applied */
+    private fun placeMs(): Long = if (startAt >= 0 || av.currentItem == null) maxOf(0, startAt) else (secs(av.currentTime()) * 1000).toLong()
+
     /** back from the sound alone to the video, at the same place and the quality chosen */
     private fun toVideo() {
         soundOnly = false
         val s = stream ?: return
-        val at = if (av.currentItem == null) maxOf(0, startAt) else (secs(av.currentTime()) * 1000).toLong()
-        putVideo(s, at)
+        putVideo(s, placeMs())
         startTicking()
     }
 
