@@ -1,6 +1,12 @@
 package app.tubehaus.ui
 
-import androidx.compose.ui.draw.scale
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
@@ -202,17 +208,38 @@ internal fun Note(text: String) {
 }
 
 /**
- * The app's one switch, as iOS draws it: the knob the same size off and on (an empty thumbContent keeps
- * Material's from shrinking), the accent when on. A TV's "off" keeps an outline, or it vanishes on black.
+ * The app's one switch, drawn as iOS's (Material's is bigger, with a small knob in a wide track): a knob
+ * that nearly fills its track, the accent when on. A TV keeps Material's, outlined when off.
  */
 @Composable
 internal fun AppSwitch(on: Boolean, set: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = MaterialTheme.colorScheme
-    val tv = LocalPlatform.current.tv
-    Switch(on, set, modifier.scale(0.84f), thumbContent = {}, enabled = enabled, colors = if (tv) SwitchDefaults.colors(
-        uncheckedThumbColor = c.onSurfaceVariant, uncheckedBorderColor = c.onSurfaceVariant, uncheckedTrackColor = c.surfaceVariant,
-    ) else SwitchDefaults.colors(
-        checkedThumbColor = Color.White, checkedTrackColor = accent, checkedBorderColor = Color.Transparent,
-        uncheckedThumbColor = Color.White, uncheckedTrackColor = c.onSurface.copy(alpha = 0.18f), uncheckedBorderColor = Color.Transparent,
-    ))
+    if (LocalPlatform.current.tv) {
+        Switch(on, set, modifier, enabled = enabled, colors = SwitchDefaults.colors(
+            uncheckedThumbColor = c.onSurfaceVariant, uncheckedBorderColor = c.onSurfaceVariant, uncheckedTrackColor = c.surfaceVariant,
+        ))
+        return
+    }
+    val dark = c.background.luminance() < 0.5f
+    // one blue for both themes: the dark theme's pale accent left the white knob hard to see
+    val onColor = if (LocalLook.current == LIMINAL) LiminalBlue else accent
+    val offColor = c.onSurface.copy(alpha = if (dark) 0.22f else 0.14f)
+    // read while drawing only
+    val at = animateFloatAsState(if (on) 1f else 0f, tween(if (Access.reduceMotion) 0 else 160))
+    Box(
+        modifier
+            // on its own (not in a row that toggles): a finger's size to hit, and a switch to VoiceOver
+            .then(if (set != null) Modifier.minimumInteractiveComponentSize().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = set) else Modifier)
+            .size(width = 40.dp, height = 24.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .drawBehind {
+                val k = at.value
+                val r = size.height / 2
+                drawRoundRect(lerp(offColor, onColor, k), cornerRadius = CornerRadius(r))
+                val knob = r - 2.dp.toPx()
+                val centre = Offset(r + (size.width - size.height) * k, r)
+                drawCircle(Color.Black.copy(alpha = 0.12f), knob, centre.copy(y = r + 1.dp.toPx()))
+                drawCircle(Color.White, knob, centre)
+            },
+    )
 }
