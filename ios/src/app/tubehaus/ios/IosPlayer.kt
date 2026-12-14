@@ -255,7 +255,7 @@ class IosPlayer : VideoPlayer {
     /** the app went to the background (QA1668: a player still shown in a layer is paused by iOS) */
     private fun left() {
         background = true
-        when (PlaybackPolicy.onLeave(st.value.playing, backgroundPlay, pipOnLeave, picture.pipPossible())) {
+        when (PlaybackPolicy.onLeave(st.value.playing, backgroundPlay, pipOnLeave, picture.pipPossible(), picture.pipActive())) {
             PlaybackPolicy.Leave.AUDIO_ONLY -> {
                 picture.detach()
                 detached = true
@@ -797,6 +797,7 @@ private class PlayerView(player: AVPlayer) : UIView(frame = CGRectMake(0.0, 0.0,
     fun ready(): Boolean = picture.readyForDisplay
     fun autoPip(on: Boolean) { pip?.canStartPictureInPictureAutomaticallyFromInline = on }
     fun pipPossible(): Boolean = pip?.pictureInPicturePossible == true
+    fun pipActive(): Boolean = pip?.pictureInPictureActive == true
     /** the sound goes on in the background only with the picture taken off the player */
     fun detach() { picture.player = null }
     fun attach(p: AVPlayer) { picture.player = p }

@@ -40,9 +40,12 @@ object PlaybackPolicy {
 
     /**
      * [pipPossible]: AVPictureInPictureController exists and says it could start now.
-     * PiP is used only when the user turned it on ([pipOnLeave]), never just to keep the sound.
+     * PiP is started by itself only when the user turned it on ([pipOnLeave]), never just to keep the sound.
+     * A window already open ([pipActive], the player's button) is left alone: taking the picture off the
+     * player for background sound closed it.
      */
-    fun onLeave(playing: Boolean, backgroundPlay: Boolean, pipOnLeave: Boolean, pipPossible: Boolean): Leave = when {
+    fun onLeave(playing: Boolean, backgroundPlay: Boolean, pipOnLeave: Boolean, pipPossible: Boolean, pipActive: Boolean = false): Leave = when {
+        pipActive -> Leave.PIP
         !playing -> Leave.NOTHING
         pipOnLeave && pipPossible -> Leave.PIP
         backgroundPlay -> Leave.AUDIO_ONLY

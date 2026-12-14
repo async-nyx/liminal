@@ -17,6 +17,9 @@ class PlaybackPolicyTest {
         // background play off, no PiP: pause
         assertEquals(Leave.PAUSE, PlaybackPolicy.onLeave(true, backgroundPlay = false, pipOnLeave = false, pipPossible = true))
         assertEquals(Leave.PAUSE, PlaybackPolicy.onLeave(true, backgroundPlay = false, pipOnLeave = true, pipPossible = false))
+        // a window opened with the player's button stays when the app is left, whatever the settings
+        assertEquals(Leave.PIP, PlaybackPolicy.onLeave(true, true, pipOnLeave = false, pipPossible = true, pipActive = true))
+        assertEquals(Leave.PIP, PlaybackPolicy.onLeave(true, backgroundPlay = false, pipOnLeave = false, pipPossible = false, pipActive = true))
         // nothing playing: nothing happens, whatever the settings
         for (b in listOf(true, false)) for (p in listOf(true, false))
             assertEquals(Leave.NOTHING, PlaybackPolicy.onLeave(false, b, p, true))
